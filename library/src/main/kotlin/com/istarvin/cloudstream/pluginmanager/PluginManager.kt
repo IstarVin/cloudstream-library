@@ -137,10 +137,13 @@ class PluginManager(config: PluginManagerConfig) {
         orchestrator.startupLoadInstalledPlugins()
     }
 
+    /** Load the installed plugin by the file path. */
+    suspend fun loadPlugin(filePath: String): Boolean = orchestrator.loadPlugin(filePath)
+
+
     /** Unload a single plugin by file path. Cleans up its registered providers/extractors. */
-    fun unloadPlugin(filePath: String) {
-        orchestrator.unloadPlugin(filePath)
-    }
+    fun unloadPlugin(filePath: String) = orchestrator.unloadPlugin(filePath)
+
 
     // ── Provider Access ──
 

@@ -205,6 +205,11 @@ class PluginOrchestrator(
         return installedPluginStore.list()
     }
 
+    suspend fun loadPlugin(filePath: String): Boolean {
+        val installed = installedPluginStore.findByPath(filePath) ?: return false
+        return loadPlugin(installed)
+    }
+
     private suspend fun loadPlugin(installed: InstalledPlugin): Boolean {
         val manifest = pluginManifestReader.readManifest(installed.resolvedPath()) ?: return false
 

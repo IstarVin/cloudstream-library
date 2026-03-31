@@ -206,6 +206,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LoadAllPluginsResponse"
+  /api/plugins/load:
+    post:
+      tags:
+        - Plugins
+      operationId: loadPlugin
+      summary: Load plugin
+      description: Loads a plugin by its file path.
+      parameters:
+        - $ref: "#/components/parameters/FilePathQuery"
+      responses:
+        "200":
+          description: Plugin loaded.
   /api/plugins/loaded:
     delete:
       tags:

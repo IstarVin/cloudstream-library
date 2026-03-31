@@ -16,6 +16,7 @@ import io.ktor.server.plugins.swagger.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
+import kotlinx.coroutines.launch
 import org.slf4j.event.Level
 import kotlin.io.path.Path
 
@@ -25,6 +26,10 @@ lateinit var pluginManager: PluginManager
 fun Application.module() {
     val baseDir = environment.config.propertyOrNull("pluginManager.baseDir")?.getString() ?: "data"
     pluginManager = PluginManager(PluginManagerConfig(Path(baseDir)))
+
+    launch {
+        pluginManager.refreshCatalogs()
+    }
 
     install(CallLogging) {
         level = Level.INFO
@@ -47,13 +52,10 @@ fun Application.module() {
         repositoryRoutes()
         pluginRoutes()
         providerRoutes(
-            objectMapper = io.ktor.serialization.jackson.JacksonConverter::class.java.let {
-                com.fasterxml.jackson.databind.json.JsonMapper.builder()
-                    .addModule(kotlinModule())
+            objectMapper = JacksonConverter::class.java.let {
+                com.fasterxml.jackson.databind.json.JsonMapper.builder().addModule(kotlinModule())
                     .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-                    .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
-                    .build()
-            }
-        )
+                    .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false).build()
+            })
     }
 }

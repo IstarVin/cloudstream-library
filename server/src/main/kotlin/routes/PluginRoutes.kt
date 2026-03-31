@@ -1,8 +1,11 @@
 package com.istarvin.routes
 
-import com.istarvin.models.*
-import com.istarvin.pluginManager
 import com.istarvin.cloudstream.pluginmanager.contracts.InstallResult
+import com.istarvin.models.ErrorResponse
+import com.istarvin.models.InstallPluginRequest
+import com.istarvin.models.InstallResultResponse
+import com.istarvin.models.InstalledPluginDto
+import com.istarvin.pluginManager
 import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -43,16 +46,19 @@ fun Route.pluginRoutes() {
                     )
                     call.respond(HttpStatusCode.Created, InstallResultResponse("success", dto, result.loaded))
                 }
+
                 is InstallResult.NotFound -> {
                     call.respond(
-                        HttpStatusCode.NotFound,
-                        InstallResultResponse("not_found", reason = "Plugin '${result.internalName}' not found in repository '${result.repositoryUrl}'")
+                        HttpStatusCode.NotFound, InstallResultResponse(
+                            "not_found",
+                            reason = "Plugin '${result.internalName}' not found in repository '${result.repositoryUrl}'"
+                        )
                     )
                 }
+
                 is InstallResult.Rejected -> {
                     call.respond(
-                        HttpStatusCode.Forbidden,
-                        InstallResultResponse("rejected", reason = result.reason)
+                        HttpStatusCode.Forbidden, InstallResultResponse("rejected", reason = result.reason)
                     )
                 }
             }
@@ -73,6 +79,16 @@ fun Route.pluginRoutes() {
             call.respond(mapOf("status" to "ok", "providers" to pluginManager.listProviders().map { it.name }))
         }
 
+        post("/load") {
+            val filePath = call.queryParameters["filePath"]
+            if (filePath.isNullOrBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse("filePath query parameter is required"))
+                return@post
+            }
+            pluginManager.loadPlugin(filePath)
+            call.respond(HttpStatusCode.OK)
+        }
+
         delete("/loaded") {
             val filePath = call.queryParameters["filePath"]
             if (filePath.isNullOrBlank()) {
@@ -80,7 +96,7 @@ fun Route.pluginRoutes() {
                 return@delete
             }
             pluginManager.unloadPlugin(filePath)
-            call.respond(HttpStatusCode.NoContent)
+            call.respond(HttpStatusCode.OK)
         }
     }
 }
