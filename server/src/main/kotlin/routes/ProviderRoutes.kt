@@ -1,11 +1,11 @@
 package com.istarvin.routes
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.istarvin.cloudstream.pluginmanager.getMainPage
 import com.istarvin.models.ErrorResponse
 import com.istarvin.models.LoadContentRequest
 import com.istarvin.models.ProviderInfo
 import com.istarvin.pluginManager
-import com.istarvin.cloudstream.pluginmanager.getMainPage
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -53,20 +53,22 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             }
         }
 
-        get("/{name}/main-page") {
+        get("/{name}/main-pages") {
+            val provider = findProvider() ?: return@get
+            call.respond(provider.mainPage)
+        }
+
+        get("/{name}/get-main-page") {
             val provider = findProvider() ?: return@get
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 1
-            val index = call.queryParameters["index"]?.toIntOrNull() ?: 0
+            val name = call.queryParameters["name"] ?: return@get
 
-            if (index < 0 || index >= provider.mainPage.size) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse("index must be between 0 and ${provider.mainPage.size - 1}")
-                )
+            val mainPageData = provider.mainPage.firstOrNull { it.name == name }
+            if (mainPageData == null) {
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse("Main page not found"))
                 return@get
             }
 
-            val mainPageData = provider.mainPage[index]
             val result = provider.getMainPage(page, mainPageData)
             if (result != null) {
                 call.respond(result)
@@ -137,7 +139,13 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
                 when (event) {
                     is SseEvent.Link -> send(ServerSentEvent(data = event.json, event = "link"))
                     is SseEvent.Subtitle -> send(ServerSentEvent(data = event.json, event = "subtitle"))
-                    is SseEvent.Complete -> send(ServerSentEvent(data = """{"success":${event.success}}""", event = "complete"))
+                    is SseEvent.Complete -> send(
+                        ServerSentEvent(
+                            data = """{"success":${event.success}}""",
+                            event = "complete"
+                        )
+                    )
+
                     is SseEvent.Error -> send(ServerSentEvent(data = event.json, event = "error"))
                 }
             }
@@ -146,7 +154,7 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
 }
 
 private suspend fun RoutingContext.findProvider(): MainAPI? {
-    val name = call.parameters["name"]
+    val name = call.pathParameters["name"]
     if (name.isNullOrBlank()) {
         call.respond(HttpStatusCode.BadRequest, ErrorResponse("Provider name is required"))
         return null

@@ -8,7 +8,6 @@ import com.istarvin.cloudstream.pluginmanager.PluginManagerConfig
 import com.istarvin.routes.pluginRoutes
 import com.istarvin.routes.providerRoutes
 import com.istarvin.routes.repositoryRoutes
-import io.ktor.openapi.*
 import io.ktor.serialization.jackson.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.calllogging.*
@@ -43,9 +42,7 @@ fun Application.module() {
     install(SSE)
 
     routing {
-        swaggerUI(path = "openapi") {
-            info = OpenApiInfo(title = "CloudStream Plugin Manager API", version = "1.0.0")
-        }
+        swaggerUI(path = "openapi", swaggerFile = "openapi/documentation.yaml")
 
         repositoryRoutes()
         pluginRoutes()

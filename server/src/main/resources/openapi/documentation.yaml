@@ -1,0 +1,1359 @@
+openapi: 3.0.3
+info:
+  title: CloudStream Plugin Manager API
+  version: 1.0.0
+  description: >-
+    Static OpenAPI document for the Ktor server in this repository. Repository and plugin
+    endpoints use project-defined DTOs. Provider endpoints expose CloudStream library payloads,
+    so those schemas are modeled with shared base objects plus media-specific variants.
+servers:
+  - url: /
+    description: Current server origin
+tags:
+  - name: Repositories
+    description: Manage plugin repositories and cached catalogs.
+  - name: Plugins
+    description: Inspect, install, uninstall, load, and unload plugins.
+  - name: Providers
+    description: Query loaded providers for search, home page, content load, and link extraction.
+paths:
+  /api/repositories:
+    get:
+      tags:
+        - Repositories
+      operationId: listRepositories
+      summary: List repositories
+      description: Returns all repositories currently configured in the plugin manager.
+      responses:
+        "200":
+          description: Repository records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RepositoryRecord"
+    post:
+      tags:
+        - Repositories
+      operationId: addRepository
+      summary: Add repository
+      description: >-
+        Adds a repository by manifest URL and refreshes its catalog cache. Returns the saved
+        repository metadata if the manifest can be fetched.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddRepositoryRequest"
+      responses:
+        "201":
+          description: Repository added successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryRecord"
+        "400":
+          description: The request body was missing a required value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: The repository manifest could not be fetched or parsed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Repositories
+      operationId: removeRepository
+      summary: Remove repository
+      description: Removes a repository and any installed plugins that came from it.
+      parameters:
+        - $ref: "#/components/parameters/RepositoryUrlQuery"
+      responses:
+        "204":
+          description: Repository removed.
+        "400":
+          description: The url query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/repositories/refresh:
+    post:
+      tags:
+        - Repositories
+      operationId: refreshRepositories
+      summary: Refresh repository catalogs
+      description: >-
+        Refreshes plugin catalog entries. When the optional url query parameter is supplied, only
+        that repository is refreshed. Otherwise, all repositories are refreshed.
+      parameters:
+        - $ref: "#/components/parameters/RepositoryUrlOptionalQuery"
+      responses:
+        "200":
+          description: Refresh completed.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/RepositoryRefreshAllResponse"
+                  - $ref: "#/components/schemas/RepositoryRefreshOneResponse"
+  /api/plugins/available:
+    get:
+      tags:
+        - Plugins
+      operationId: listAvailablePlugins
+      summary: List available plugins
+      description: >-
+        Returns remote plugin catalog entries. When the repository query parameter is present, the
+        list is filtered to that repository.
+      parameters:
+        - $ref: "#/components/parameters/RepositoryFilterQuery"
+      responses:
+        "200":
+          description: Available plugin catalog entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PluginIndexEntry"
+  /api/plugins/installed:
+    get:
+      tags:
+        - Plugins
+      operationId: listInstalledPlugins
+      summary: List installed plugins
+      responses:
+        "200":
+          description: Installed plugins.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstalledPlugin"
+    delete:
+      tags:
+        - Plugins
+      operationId: uninstallPlugin
+      summary: Uninstall plugin
+      description: Removes an installed plugin by its file path.
+      parameters:
+        - $ref: "#/components/parameters/FilePathQuery"
+      responses:
+        "204":
+          description: Plugin uninstalled.
+        "400":
+          description: The name query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/plugins/install:
+    post:
+      tags:
+        - Plugins
+      operationId: installPlugin
+      summary: Install plugin
+      description: Installs a plugin from a repository and optionally loads it immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstallPluginRequest"
+      responses:
+        "201":
+          description: Plugin installed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstallResultResponse"
+        "400":
+          description: The request body was missing repositoryUrl or internalName.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Installation was rejected by the plugin manager.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstallResultResponse"
+        "404":
+          description: The requested plugin was not found in the repository.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstallResultResponse"
+  /api/plugins/load-all:
+    post:
+      tags:
+        - Plugins
+      operationId: loadAllPlugins
+      summary: Load all installed plugins
+      responses:
+        "200":
+          description: Installed plugins loaded and current provider names returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoadAllPluginsResponse"
+  /api/plugins/loaded:
+    delete:
+      tags:
+        - Plugins
+      operationId: unloadPlugin
+      summary: Unload plugin
+      description: Unloads a currently loaded plugin by its file path.
+      parameters:
+        - $ref: "#/components/parameters/FilePathQuery"
+      responses:
+        "204":
+          description: Plugin unloaded.
+        "400":
+          description: The name query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/providers:
+    get:
+      tags:
+        - Providers
+      operationId: listProviders
+      summary: List loaded providers
+      responses:
+        "200":
+          description: Provider metadata for all currently loaded providers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProviderInfo"
+  /api/providers/{name}:
+    get:
+      tags:
+        - Providers
+      operationId: getProvider
+      summary: Get provider metadata
+      parameters:
+        - $ref: "#/components/parameters/ProviderName"
+      responses:
+        "200":
+          description: Provider metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderInfo"
+        "404":
+          description: Provider not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/providers/{name}/search:
+    get:
+      tags:
+        - Providers
+      operationId: searchProvider
+      summary: Search provider
+      parameters:
+        - $ref: "#/components/parameters/ProviderName"
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/PageQuery"
+      responses:
+        "200":
+          description: Search results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponseList"
+        "400":
+          description: The query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Provider not found or no search results were returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/providers/{name}/main-pages:
+    get:
+      tags:
+        - Providers
+      operationId: listProviderMainPageSections
+      summary: List provider main page sections
+      description: Returns the available main page section definitions for this provider.
+      parameters:
+        - $ref: "#/components/parameters/ProviderName"
+      responses:
+        "200":
+          description: Available main page sections.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MainPageData"
+        "404":
+          description: Provider not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/providers/{name}/get-main-page:
+    get:
+      tags:
+        - Providers
+      operationId: getProviderMainPage
+      summary: Get provider main page section content
+      description: Fetches a paginated content list for a named main page section.
+      parameters:
+        - $ref: "#/components/parameters/ProviderName"
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/MainPageSectionNameQuery"
+      responses:
+        "200":
+          description: Main page section content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomePageResponse"
+        "400":
+          description: The named main page section was not found in the provider's section list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Provider not found or no main page results were returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/providers/{name}/load:
+    post:
+      tags:
+        - Providers
+      operationId: loadProviderContent
+      summary: Load provider content
+      description: Loads a provider content page using a result URL.
+      parameters:
+        - $ref: "#/components/parameters/ProviderName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoadContentRequest"
+      responses:
+        "200":
+          description: Loaded content payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoadResponse"
+        "400":
+          description: The request body was missing url.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Provider not found or content could not be loaded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/providers/{name}/load-links:
+    get:
+      tags:
+        - Providers
+      operationId: streamProviderLinks
+      summary: Stream extracted links and subtitles
+      description: >-
+        Opens a Server-Sent Events stream. Validation and provider failures are emitted as SSE
+        `error` events rather than non-2xx HTTP responses. Event payloads are JSON strings with
+        these shapes: `link` uses ExtractorLink, `subtitle` uses SubtitleFile, `complete` uses
+        LoadLinksCompletePayload, and `error` uses LoadLinksErrorPayload.
+      parameters:
+        - $ref: "#/components/parameters/ProviderName"
+        - $ref: "#/components/parameters/LoadLinksDataQuery"
+        - $ref: "#/components/parameters/LoadLinksIsCastingQuery"
+      responses:
+        "200":
+          description: SSE stream of extracted links, subtitles, completion, and errors.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |-
+                event: link
+                data: {"source":"Provider","name":"1080p","url":"https://cdn.example/video.m3u8","referer":"https://example.com","quality":1080,"headers":{},"type":"M3U8","audioTracks":[]}
+
+                event: subtitle
+                data: {"lang":"English","url":"https://cdn.example/subtitles/en.vtt","headers":{}}
+
+                event: complete
+                data: {"success":true}
+components:
+  parameters:
+    ProviderName:
+      name: name
+      in: path
+      required: true
+      description: Provider name as returned by the providers endpoints.
+      schema:
+        type: string
+    RepositoryUrlQuery:
+      name: url
+      in: query
+      required: true
+      description: Repository manifest URL.
+      schema:
+        type: string
+        format: uri
+    RepositoryUrlOptionalQuery:
+      name: url
+      in: query
+      required: false
+      description: Optional repository manifest URL to refresh only one repository.
+      schema:
+        type: string
+        format: uri
+    RepositoryFilterQuery:
+      name: repository
+      in: query
+      required: false
+      description: Optional repository URL used to filter available plugins.
+      schema:
+        type: string
+        format: uri
+    FilePathQuery:
+      name: filePath
+      in: query
+      required: true
+      description: Path of the installed plugin file on disk.
+      schema:
+        type: string
+    SearchQuery:
+      name: query
+      in: query
+      required: true
+      description: Search text sent to the provider.
+      schema:
+        type: string
+        minLength: 1
+    PageQuery:
+      name: page
+      in: query
+      required: false
+      description: Page number. Defaults to 1.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        default: 1
+    MainPageSectionNameQuery:
+      name: name
+      in: query
+      required: true
+      description: Main page section name as returned by the main-pages endpoint.
+      schema:
+        type: string
+    LoadLinksDataQuery:
+      name: data
+      in: query
+      required: true
+      description: Provider-specific loadLinks data payload.
+      schema:
+        type: string
+    LoadLinksIsCastingQuery:
+      name: isCasting
+      in: query
+      required: false
+      description: Whether the provider should resolve casting-specific links.
+      schema:
+        type: boolean
+        default: false
+  schemas:
+    HeaderMap:
+      type: object
+      additionalProperties:
+        type: string
+      description: Arbitrary HTTP header map.
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+    AddRepositoryRequest:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+        name:
+          type: string
+          nullable: true
+    RepositoryRecord:
+      type: object
+      required:
+        - name
+        - url
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+          format: uri
+        iconUrl:
+          type: string
+          format: uri
+          nullable: true
+    RepositoryRefreshAllResponse:
+      type: object
+      required:
+        - totalEntries
+      properties:
+        totalEntries:
+          type: integer
+          format: int32
+    RepositoryRefreshOneResponse:
+      type: object
+      required:
+        - repositoryUrl
+        - count
+        - entries
+      properties:
+        repositoryUrl:
+          type: string
+          format: uri
+        count:
+          type: integer
+          format: int32
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PluginIndexEntry"
+    InstallPluginRequest:
+      type: object
+      required:
+        - repositoryUrl
+        - internalName
+      properties:
+        repositoryUrl:
+          type: string
+          format: uri
+        internalName:
+          type: string
+        loadAfterInstall:
+          type: boolean
+          default: true
+    LoadContentRequest:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+    RemotePluginStatusCode:
+      type: integer
+      format: int32
+      enum:
+        - 0
+        - 1
+        - 2
+        - 3
+      description: 0=DOWN, 1=OK, 2=SLOW, 3=BETA_ONLY.
+    PluginIndexEntry:
+      type: object
+      required:
+        - url
+        - status
+        - version
+        - apiVersion
+        - name
+        - internalName
+        - authors
+      properties:
+        url:
+          type: string
+          format: uri
+        status:
+          $ref: "#/components/schemas/RemotePluginStatusCode"
+        version:
+          type: integer
+          format: int32
+        apiVersion:
+          type: integer
+          format: int32
+        name:
+          type: string
+        internalName:
+          type: string
+        authors:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+          nullable: true
+        repositoryUrl:
+          type: string
+          format: uri
+          nullable: true
+        tvTypes:
+          type: array
+          nullable: true
+          items:
+            type: string
+        language:
+          type: string
+          nullable: true
+        iconUrl:
+          type: string
+          format: uri
+          nullable: true
+        fileSize:
+          type: integer
+          format: int64
+          nullable: true
+    InstallSource:
+      type: string
+      enum:
+        - ONLINE
+        - LOCAL
+    InstalledPlugin:
+      type: object
+      required:
+        - internalName
+        - source
+        - filePath
+        - version
+        - enabled
+      properties:
+        internalName:
+          type: string
+        pluginUrl:
+          type: string
+          format: uri
+          nullable: true
+        repositoryUrl:
+          type: string
+          format: uri
+          nullable: true
+        source:
+          $ref: "#/components/schemas/InstallSource"
+        filePath:
+          type: string
+        version:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+    InstalledPluginDto:
+      type: object
+      required:
+        - internalName
+        - filePath
+        - version
+        - enabled
+      properties:
+        internalName:
+          type: string
+        pluginUrl:
+          type: string
+          format: uri
+          nullable: true
+        repositoryUrl:
+          type: string
+          format: uri
+          nullable: true
+        filePath:
+          type: string
+        version:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+    InstallResultResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+            - not_found
+            - rejected
+        plugin:
+          $ref: "#/components/schemas/InstalledPluginDto"
+          nullable: true
+        loaded:
+          type: boolean
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+    LoadAllPluginsResponse:
+      type: object
+      required:
+        - status
+        - providers
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        providers:
+          type: array
+          items:
+            type: string
+    MainPageData:
+      type: object
+      required:
+        - name
+        - data
+        - horizontalImages
+      properties:
+        name:
+          type: string
+        data:
+          type: string
+        horizontalImages:
+          type: boolean
+          default: false
+    TvType:
+      type: string
+      enum:
+        - Movie
+        - AnimeMovie
+        - TvSeries
+        - Cartoon
+        - Anime
+        - OVA
+        - Torrent
+        - Documentary
+        - AsianDrama
+        - Live
+        - NSFW
+        - Others
+        - Music
+        - AudioBook
+        - CustomMedia
+        - Audio
+        - Podcast
+    ProviderInfo:
+      type: object
+      required:
+        - name
+        - mainUrl
+        - lang
+        - hasMainPage
+        - hasQuickSearch
+        - supportedTypes
+        - mainPage
+      properties:
+        name:
+          type: string
+        mainUrl:
+          type: string
+          format: uri
+        lang:
+          type: string
+        hasMainPage:
+          type: boolean
+        hasQuickSearch:
+          type: boolean
+        supportedTypes:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/TvType"
+        mainPage:
+          type: array
+          items:
+            $ref: "#/components/schemas/MainPageData"
+    ShowStatus:
+      type: string
+      enum:
+        - Completed
+        - Ongoing
+    DubStatus:
+      type: string
+      enum:
+        - None
+        - Dubbed
+        - Subbed
+    Score:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000000000
+          description: CloudStream fixed-point rating representation.
+    SearchQuality:
+      type: string
+      enum:
+        - Cam
+        - CamRip
+        - HdCam
+        - Telesync
+        - WorkPrint
+        - Telecine
+        - HQ
+        - HD
+        - HDR
+        - BlueRay
+        - DVD
+        - SD
+        - FourK
+        - UHD
+        - SDR
+        - WebRip
+    SearchResponseBase:
+      type: object
+      required:
+        - name
+        - url
+        - apiName
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+        apiName:
+          type: string
+        type:
+          allOf:
+            - $ref: "#/components/schemas/TvType"
+          nullable: true
+        posterUrl:
+          type: string
+          format: uri
+          nullable: true
+        posterHeaders:
+          $ref: "#/components/schemas/HeaderMap"
+          nullable: true
+        id:
+          type: integer
+          format: int32
+          nullable: true
+        quality:
+          allOf:
+            - $ref: "#/components/schemas/SearchQuality"
+          nullable: true
+        score:
+          $ref: "#/components/schemas/Score"
+          nullable: true
+    AnimeSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/SearchResponseBase"
+        - type: object
+          properties:
+            year:
+              type: integer
+              format: int32
+              nullable: true
+            dubStatus:
+              type: array
+              nullable: true
+              items:
+                $ref: "#/components/schemas/DubStatus"
+            otherName:
+              type: string
+              nullable: true
+            episodes:
+              type: object
+              additionalProperties:
+                type: integer
+                format: int32
+    TorrentSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/SearchResponseBase"
+        - type: object
+          description: Search result for a torrent entry.
+    MovieSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/SearchResponseBase"
+        - type: object
+          properties:
+            year:
+              type: integer
+              format: int32
+              nullable: true
+    LiveSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/SearchResponseBase"
+        - type: object
+          properties:
+            lang:
+              type: string
+              nullable: true
+    TvSeriesSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/SearchResponseBase"
+        - type: object
+          properties:
+            year:
+              type: integer
+              format: int32
+              nullable: true
+            episodes:
+              type: integer
+              format: int32
+              nullable: true
+    SearchResponse:
+      description: CloudStream search response. The concrete shape varies by media type.
+      anyOf:
+        - $ref: "#/components/schemas/AnimeSearchResponse"
+        - $ref: "#/components/schemas/TorrentSearchResponse"
+        - $ref: "#/components/schemas/MovieSearchResponse"
+        - $ref: "#/components/schemas/LiveSearchResponse"
+        - $ref: "#/components/schemas/TvSeriesSearchResponse"
+    SearchResponseList:
+      type: object
+      required:
+        - items
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResponse"
+        hasNext:
+          type: boolean
+    HomePageList:
+      type: object
+      required:
+        - name
+        - list
+        - isHorizontalImages
+      properties:
+        name:
+          type: string
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResponse"
+        isHorizontalImages:
+          type: boolean
+          default: false
+    HomePageResponse:
+      type: object
+      required:
+        - items
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomePageList"
+        hasNext:
+          type: boolean
+    ActorRole:
+      type: string
+      enum:
+        - Main
+        - Supporting
+        - Background
+    Actor:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        image:
+          type: string
+          format: uri
+          nullable: true
+    ActorData:
+      type: object
+      required:
+        - actor
+      properties:
+        actor:
+          $ref: "#/components/schemas/Actor"
+        role:
+          allOf:
+            - $ref: "#/components/schemas/ActorRole"
+          nullable: true
+        roleString:
+          type: string
+          nullable: true
+        voiceActor:
+          $ref: "#/components/schemas/Actor"
+          nullable: true
+    TrailerData:
+      type: object
+      required:
+        - extractorUrl
+        - raw
+        - headers
+      properties:
+        extractorUrl:
+          type: string
+        referer:
+          type: string
+          nullable: true
+        raw:
+          type: boolean
+        headers:
+          $ref: "#/components/schemas/HeaderMap"
+    NextAiring:
+      type: object
+      required:
+        - episode
+        - unixTime
+      properties:
+        episode:
+          type: integer
+          format: int32
+        unixTime:
+          type: integer
+          format: int64
+        season:
+          type: integer
+          format: int32
+          nullable: true
+    SeasonData:
+      type: object
+      required:
+        - season
+      properties:
+        season:
+          type: integer
+          format: int32
+        name:
+          type: string
+          nullable: true
+        displaySeason:
+          type: integer
+          format: int32
+          nullable: true
+    Episode:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: string
+        name:
+          type: string
+          nullable: true
+        season:
+          type: integer
+          format: int32
+          nullable: true
+        episode:
+          type: integer
+          format: int32
+          nullable: true
+        posterUrl:
+          type: string
+          format: uri
+          nullable: true
+        score:
+          $ref: "#/components/schemas/Score"
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        date:
+          type: integer
+          format: int64
+          nullable: true
+        runTime:
+          type: integer
+          format: int32
+          nullable: true
+    LoadResponseBase:
+      type: object
+      required:
+        - name
+        - url
+        - apiName
+        - type
+        - trailers
+        - comingSoon
+        - syncData
+        - uniqueUrl
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+        apiName:
+          type: string
+        type:
+          $ref: "#/components/schemas/TvType"
+        posterUrl:
+          type: string
+          format: uri
+          nullable: true
+        year:
+          type: integer
+          format: int32
+          nullable: true
+        plot:
+          type: string
+          nullable: true
+        score:
+          $ref: "#/components/schemas/Score"
+          nullable: true
+        tags:
+          type: array
+          nullable: true
+          items:
+            type: string
+        duration:
+          type: integer
+          format: int32
+          nullable: true
+        trailers:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrailerData"
+        recommendations:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/SearchResponse"
+        actors:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/ActorData"
+        comingSoon:
+          type: boolean
+        syncData:
+          type: object
+          additionalProperties:
+            type: string
+        posterHeaders:
+          $ref: "#/components/schemas/HeaderMap"
+          nullable: true
+        backgroundPosterUrl:
+          type: string
+          format: uri
+          nullable: true
+        logoUrl:
+          type: string
+          format: uri
+          nullable: true
+        contentRating:
+          type: string
+          nullable: true
+        uniqueUrl:
+          type: string
+    TorrentLoadResponse:
+      allOf:
+        - $ref: "#/components/schemas/LoadResponseBase"
+        - type: object
+          properties:
+            magnet:
+              type: string
+              nullable: true
+            torrent:
+              type: string
+              nullable: true
+    AnimeLoadResponse:
+      allOf:
+        - $ref: "#/components/schemas/LoadResponseBase"
+        - type: object
+          properties:
+            engName:
+              type: string
+              nullable: true
+            japName:
+              type: string
+              nullable: true
+            episodes:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Episode"
+            showStatus:
+              allOf:
+                - $ref: "#/components/schemas/ShowStatus"
+              nullable: true
+            synonyms:
+              type: array
+              nullable: true
+              items:
+                type: string
+            nextAiring:
+              $ref: "#/components/schemas/NextAiring"
+              nullable: true
+            seasonNames:
+              type: array
+              nullable: true
+              items:
+                $ref: "#/components/schemas/SeasonData"
+    LiveStreamLoadResponse:
+      allOf:
+        - $ref: "#/components/schemas/LoadResponseBase"
+        - type: object
+          required:
+            - dataUrl
+          properties:
+            dataUrl:
+              type: string
+    MovieLoadResponse:
+      allOf:
+        - $ref: "#/components/schemas/LoadResponseBase"
+        - type: object
+          required:
+            - dataUrl
+          properties:
+            dataUrl:
+              type: string
+    TvSeriesLoadResponse:
+      allOf:
+        - $ref: "#/components/schemas/LoadResponseBase"
+        - type: object
+          required:
+            - episodes
+          properties:
+            episodes:
+              type: array
+              items:
+                $ref: "#/components/schemas/Episode"
+            showStatus:
+              allOf:
+                - $ref: "#/components/schemas/ShowStatus"
+              nullable: true
+            nextAiring:
+              $ref: "#/components/schemas/NextAiring"
+              nullable: true
+            seasonNames:
+              type: array
+              nullable: true
+              items:
+                $ref: "#/components/schemas/SeasonData"
+    LoadResponse:
+      description: CloudStream load response. The concrete shape varies by media type.
+      anyOf:
+        - $ref: "#/components/schemas/TorrentLoadResponse"
+        - $ref: "#/components/schemas/AnimeLoadResponse"
+        - $ref: "#/components/schemas/LiveStreamLoadResponse"
+        - $ref: "#/components/schemas/MovieLoadResponse"
+        - $ref: "#/components/schemas/TvSeriesLoadResponse"
+    AudioFile:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+        headers:
+          $ref: "#/components/schemas/HeaderMap"
+          nullable: true
+    ExtractorLinkType:
+      type: string
+      enum:
+        - VIDEO
+        - M3U8
+        - DASH
+        - TORRENT
+        - MAGNET
+    ExtractorLink:
+      type: object
+      required:
+        - source
+        - name
+        - url
+        - referer
+        - quality
+        - headers
+        - type
+        - audioTracks
+      description: >-
+        Base extracted media link. Some providers may emit DRM-capable subclasses with additional
+        properties beyond this schema.
+      properties:
+        source:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        referer:
+          type: string
+        quality:
+          type: integer
+          format: int32
+        headers:
+          $ref: "#/components/schemas/HeaderMap"
+        extractorData:
+          type: string
+          nullable: true
+        type:
+          $ref: "#/components/schemas/ExtractorLinkType"
+        audioTracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioFile"
+    SubtitleFile:
+      type: object
+      required:
+        - lang
+        - url
+      properties:
+        lang:
+          type: string
+        url:
+          type: string
+          format: uri
+        headers:
+          $ref: "#/components/schemas/HeaderMap"
+          nullable: true
+        langTag:
+          type: string
+          nullable: true
+          readOnly: true
+    LoadLinksCompletePayload:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+    LoadLinksErrorPayload:
+      type: object
+      description: >-
+        Error event payload emitted over the SSE stream. Validation failures (provider not found,
+        missing data parameter) use an `error` field; runtime exceptions use a `message` field.
+      properties:
+        error:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
