@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":libs"))
 
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 kotlin {

@@ -9,6 +9,6 @@ suspend fun main() {
 
     println(pluginManager.listInstalledPlugins())
     println(pluginManager.loadAllPlugins())
-//    println(pluginManager.refreshCatalogs())
+    println(pluginManager.refreshCatalogs())
 
 }
