@@ -5,6 +5,9 @@ import com.istarvin.cloudstream.pluginmanager.contracts.*
 import com.istarvin.cloudstream.pluginmanager.runtime.MockAndroidContext
 import com.lagradost.cloudstream3.APIHolder
 import java.nio.file.Path
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.exists
+import kotlin.io.path.nameWithoutExtension
 
 class PluginOrchestrator(
     private val repositoryUrlResolver: RepositoryUrlResolver,
@@ -72,7 +75,56 @@ class PluginOrchestrator(
 
         val deduped = merged.distinctBy { it.url }
         pluginIndexStore.put(repositoryUrl, deduped)
+        syncInstalledPluginsWithCatalog(repositoryUrl, deduped)
         return deduped
+    }
+
+    private suspend fun syncInstalledPluginsWithCatalog(
+        repositoryUrl: String,
+        entries: List<PluginIndexEntry>
+    ) {
+        if (entries.isEmpty()) return
+
+        val latestByInternalName = entries.associateBy { it.internalName }
+
+        installedPluginStore.list()
+            .asSequence()
+            .filter { it.source == InstallSource.ONLINE && it.repositoryUrl == repositoryUrl }
+            .forEach { installed ->
+                val latest = latestByInternalName[installed.internalName] ?: return@forEach
+                if (latest.version == installed.version) return@forEach
+
+                runCatching {
+                    updateInstalledPluginFromCatalog(installed, latest)
+                }
+            }
+    }
+
+    private suspend fun updateInstalledPluginFromCatalog(
+        installed: InstalledPlugin,
+        entry: PluginIndexEntry
+    ) {
+        val binary = repositoryGateway.downloadPluginBinary(entry.url)
+        val trusted = pluginSecurityPolicy.verify(entry, binary)
+        if (!trusted) return
+
+        pluginBinaryStore.write(installed.resolvedPath(), binary)
+
+        val updated = installed.copy(
+            pluginUrl = entry.url,
+            version = entry.version
+        )
+        installedPluginStore.upsert(updated)
+
+        val canLoad = updated.enabled && RemotePluginStatus.fromCode(entry.status) != RemotePluginStatus.DOWN
+        if (canLoad) {
+            val pluginPath = updated.resolvedPath()
+            val jarCachePath = pluginPath.resolveSibling("${pluginPath.nameWithoutExtension}.jar")
+            if (jarCachePath.exists())
+                jarCachePath.deleteExisting()
+
+            loadPlugin(updated)
+        }
     }
 
     // ── Plugin Catalog Query ──

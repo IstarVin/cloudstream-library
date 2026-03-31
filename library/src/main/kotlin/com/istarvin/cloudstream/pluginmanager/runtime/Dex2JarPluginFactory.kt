@@ -32,8 +32,7 @@ class Dex2JarPluginFactory : PluginClassFactory {
 
         return runCatching {
             val classLoader = URLClassLoader(
-                arrayOf(jarCachePath.toUri().toURL()),
-                javaClass.classLoader
+                arrayOf(jarCachePath.toUri().toURL()), javaClass.classLoader
             )
             val pluginClass = Class.forName(pluginClassName, true, classLoader)
             val instance = pluginClass.getDeclaredConstructor().newInstance()
