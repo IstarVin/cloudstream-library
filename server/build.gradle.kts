@@ -19,7 +19,7 @@ dependencies {
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.core)
-    implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.ktor.serialization.jackson)
     implementation(libs.ktor.server.sse)
     implementation(libs.ktor.server.swagger)
     implementation(libs.ktor.server.routing.openapi)
@@ -29,9 +29,8 @@ dependencies {
     implementation(libs.logback.classic)
     implementation(libs.ktor.server.config.yaml)
 
+    implementation(project(":library"))
     implementation(libs.cloudstream.library)
-
-    implementation(libs.nicehttp)
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit)

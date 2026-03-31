@@ -1,51 +1,62 @@
 package com.istarvin
 
-import com.lagradost.cloudstream3.app
+import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.module.kotlin.kotlinModule
+import com.istarvin.cloudstream.pluginmanager.PluginManager
+import com.istarvin.cloudstream.pluginmanager.PluginManagerConfig
+import com.istarvin.routes.pluginRoutes
+import com.istarvin.routes.providerRoutes
+import com.istarvin.routes.repositoryRoutes
 import io.ktor.openapi.*
-import io.ktor.serialization.kotlinx.json.*
+import io.ktor.serialization.jackson.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.plugins.contentnegotiation.*
-import io.ktor.server.plugins.partialcontent.*
 import io.ktor.server.plugins.swagger.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
-import kotlinx.coroutines.runBlocking
+import io.ktor.server.sse.*
 import org.slf4j.event.Level
+import kotlin.io.path.Path
 
-fun main(args: Array<String>) {
-    runBlocking { sample() }
-
-//    io.ktor.server.netty.EngineMain.main(args)
-
-}
-
-suspend fun sample() {
-    val res = app.get("hi")
-
-    println(res)
-}
+lateinit var pluginManager: PluginManager
+    private set
 
 fun Application.module() {
+    val baseDir = environment.config.propertyOrNull("pluginManager.baseDir")?.getString() ?: "data"
+    pluginManager = PluginManager(PluginManagerConfig(Path(baseDir)))
+
     install(CallLogging) {
         level = Level.INFO
         filter { call -> call.request.path().startsWith("/") }
     }
 
     install(ContentNegotiation) {
-        json()
+        jackson {
+            registerModule(kotlinModule())
+            configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
+        }
     }
+
+    install(SSE)
 
     routing {
         swaggerUI(path = "openapi") {
-            info = OpenApiInfo(title = "My API", version = "1.0.0")
+            info = OpenApiInfo(title = "CloudStream Plugin Manager API", version = "1.0.0")
         }
-    }
-    install(PartialContent) {
-        // Maximum number of ranges that will be accepted from an HTTP request.
-        // If the HTTP request specifies more ranges, they will all be merged into a single range.
-        maxRangeCount = 10
-    }
 
-    configureRouting()
+        repositoryRoutes()
+        pluginRoutes()
+        providerRoutes(
+            objectMapper = io.ktor.serialization.jackson.JacksonConverter::class.java.let {
+                com.fasterxml.jackson.databind.json.JsonMapper.builder()
+                    .addModule(kotlinModule())
+                    .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                    .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
+                    .build()
+            }
+        )
+    }
 }
