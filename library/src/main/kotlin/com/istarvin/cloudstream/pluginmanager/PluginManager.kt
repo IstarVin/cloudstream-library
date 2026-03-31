@@ -153,46 +153,6 @@ class PluginManager(config: PluginManagerConfig) {
     fun getProvider(name: String): MainAPI? {
         return APIHolder.getApiFromNameNull(name)
     }
-
-    // ── Convenience: Direct Provider Operations ──
-
-    /**
-     * Get main page content from a named provider.
-     * Delegates to [MainAPI.getMainPage].
-     */
-//    suspend fun getMainPage(providerName: String, page: Int, request: MainPageRequest): HomePageResponse? {
-//        return getProvider(providerName)?.getMainPage(page, request)
-//    }
-//
-//    /**
-//     * Search for content via a named provider.
-//     * Delegates to [MainAPI.search].
-//     */
-//    suspend fun search(providerName: String, query: String): List<SearchResponse>? {
-//        return getProvider(providerName)?.search(query)
-//    }
-//
-//    /**
-//     * Load full content details from a named provider.
-//     * Delegates to [MainAPI.load].
-//     */
-//    suspend fun load(providerName: String, url: String): LoadResponse? {
-//        return getProvider(providerName)?.load(url)
-//    }
-//
-//    /**
-//     * Extract playable links from a named provider.
-//     * Delegates to [MainAPI.loadLinks].
-//     */
-//    suspend fun loadLinks(
-//        providerName: String,
-//        data: String,
-//        isCasting: Boolean = false,
-//        subtitleCallback: (SubtitleFile) -> Unit = {},
-//        callback: (ExtractorLink) -> Unit = {}
-//    ): Boolean {
-//        return getProvider(providerName)?.loadLinks(data, isCasting, subtitleCallback, callback) ?: false
-//    }
 }
 
 suspend fun MainAPI.getMainPage(page: Int, data: MainPageData): HomePageResponse? =
