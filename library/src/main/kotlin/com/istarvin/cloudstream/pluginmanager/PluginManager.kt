@@ -1,16 +1,19 @@
+@file:Suppress("UNUSED")
+
 package com.istarvin.cloudstream.pluginmanager
 
 import com.istarvin.cloudstream.pluginmanager.contracts.*
 import com.istarvin.cloudstream.pluginmanager.network.DefaultRepositoryGateway
 import com.istarvin.cloudstream.pluginmanager.network.DefaultRepositoryUrlResolver
 import com.istarvin.cloudstream.pluginmanager.orchestrator.PluginOrchestrator
-import com.istarvin.cloudstream.pluginmanager.runtime.*
+import com.istarvin.cloudstream.pluginmanager.runtime.Dex2JarPluginFactory
+import com.istarvin.cloudstream.pluginmanager.runtime.InMemoryPluginRuntimeStore
+import com.istarvin.cloudstream.pluginmanager.runtime.ZipManifestReader
 import com.istarvin.cloudstream.pluginmanager.storage.FileSystemPluginBinaryStore
 import com.istarvin.cloudstream.pluginmanager.storage.InMemoryPluginIndexStore
 import com.istarvin.cloudstream.pluginmanager.storage.JsonInstalledPluginStore
 import com.istarvin.cloudstream.pluginmanager.storage.JsonRepositoryStore
 import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.utils.ExtractorLink
 import java.nio.file.Path
 
 /**
@@ -40,9 +43,6 @@ data class PluginManagerConfig(
  */
 class PluginManager(config: PluginManagerConfig) {
 
-    private val providerRegistry: ProviderRegistry = ProviderRegistryImpl()
-    private val extractorRegistry: ExtractorRegistry = ExtractorRegistryImpl()
-
     private val orchestrator: PluginOrchestrator
 
     init {
@@ -67,10 +67,8 @@ class PluginManager(config: PluginManagerConfig) {
             pluginBinaryStore = pluginBinaryStore,
             pluginSecurityPolicy = securityPolicy,
             pluginManifestReader = ZipManifestReader(),
-            pluginClassFactory = UrlClassPluginFactory(),
-            pluginRuntimeStore = pluginRuntimeStore,
-            providerRegistry = providerRegistry,
-            extractorRegistry = extractorRegistry
+            pluginClassFactory = Dex2JarPluginFactory(),
+            pluginRuntimeStore = pluginRuntimeStore
         )
     }
 
@@ -115,11 +113,9 @@ class PluginManager(config: PluginManagerConfig) {
 
     // ── Plugin Installation ──
 
-    /** Install a plugin from a repository. Optionally load it immediately. */
+    /** Install a plugin from a repository. Optionally, load it immediately. */
     suspend fun installPlugin(
-        repositoryUrl: String,
-        internalName: String,
-        loadAfterInstall: Boolean = true
+        repositoryUrl: String, internalName: String, loadAfterInstall: Boolean = true
     ): InstallResult {
         return orchestrator.installPlugin(repositoryUrl, internalName, loadAfterInstall)
     }
@@ -148,26 +144,14 @@ class PluginManager(config: PluginManagerConfig) {
 
     // ── Provider Access ──
 
-    /** Get all currently loaded providers. */
+    /** Get all currently loaded providers registered by plugins. */
     fun listProviders(): List<MainAPI> {
-        return providerRegistry.snapshot()
+        return APIHolder.apis
     }
 
     /** Find a loaded provider by name. */
     fun getProvider(name: String): MainAPI? {
-        return providerRegistry.findByName(name)
-    }
-
-    // ── Extractor Access ──
-
-    /** Get all currently loaded extractors. */
-    fun listExtractors(): List<MainAPI> {
-        return extractorRegistry.snapshot()
-    }
-
-    /** Find a loaded extractor by name. */
-    fun getExtractor(name: String): MainAPI? {
-        return extractorRegistry.findByName(name)
+        return APIHolder.getApiFromNameNull(name)
     }
 
     // ── Convenience: Direct Provider Operations ──
@@ -176,37 +160,40 @@ class PluginManager(config: PluginManagerConfig) {
      * Get main page content from a named provider.
      * Delegates to [MainAPI.getMainPage].
      */
-    suspend fun getMainPage(providerName: String, page: Int, request: MainPageRequest): HomePageResponse? {
-        return getProvider(providerName)?.getMainPage(page, request)
-    }
-
-    /**
-     * Search for content via a named provider.
-     * Delegates to [MainAPI.search].
-     */
-    suspend fun search(providerName: String, query: String): List<SearchResponse>? {
-        return getProvider(providerName)?.search(query)
-    }
-
-    /**
-     * Load full content details from a named provider.
-     * Delegates to [MainAPI.load].
-     */
-    suspend fun load(providerName: String, url: String): LoadResponse? {
-        return getProvider(providerName)?.load(url)
-    }
-
-    /**
-     * Extract playable links from a named provider.
-     * Delegates to [MainAPI.loadLinks].
-     */
-    suspend fun loadLinks(
-        providerName: String,
-        data: String,
-        isCasting: Boolean = false,
-        subtitleCallback: (SubtitleFile) -> Unit = {},
-        callback: (ExtractorLink) -> Unit = {}
-    ): Boolean {
-        return getProvider(providerName)?.loadLinks(data, isCasting, subtitleCallback, callback) ?: false
-    }
+//    suspend fun getMainPage(providerName: String, page: Int, request: MainPageRequest): HomePageResponse? {
+//        return getProvider(providerName)?.getMainPage(page, request)
+//    }
+//
+//    /**
+//     * Search for content via a named provider.
+//     * Delegates to [MainAPI.search].
+//     */
+//    suspend fun search(providerName: String, query: String): List<SearchResponse>? {
+//        return getProvider(providerName)?.search(query)
+//    }
+//
+//    /**
+//     * Load full content details from a named provider.
+//     * Delegates to [MainAPI.load].
+//     */
+//    suspend fun load(providerName: String, url: String): LoadResponse? {
+//        return getProvider(providerName)?.load(url)
+//    }
+//
+//    /**
+//     * Extract playable links from a named provider.
+//     * Delegates to [MainAPI.loadLinks].
+//     */
+//    suspend fun loadLinks(
+//        providerName: String,
+//        data: String,
+//        isCasting: Boolean = false,
+//        subtitleCallback: (SubtitleFile) -> Unit = {},
+//        callback: (ExtractorLink) -> Unit = {}
+//    ): Boolean {
+//        return getProvider(providerName)?.loadLinks(data, isCasting, subtitleCallback, callback) ?: false
+//    }
 }
+
+suspend fun MainAPI.getMainPage(page: Int, data: MainPageData): HomePageResponse? =
+    this.getMainPage(page, MainPageRequest(data.name, data.data, data.horizontalImages))

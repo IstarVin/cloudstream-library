@@ -1,6 +1,6 @@
 package com.istarvin.cloudstream.pluginmanager.contracts
 
-import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.plugins.BasePlugin
 import java.nio.file.Path
 
 // ── Repository Layer ──
@@ -54,41 +54,14 @@ interface PluginManifestReader {
 }
 
 interface PluginClassFactory {
-    suspend fun create(pluginFile: Path, pluginClassName: String): RuntimePlugin?
+    suspend fun create(pluginFile: Path, pluginClassName: String): BasePlugin?
 }
 
 interface PluginRuntimeStore {
-    fun put(path: Path, plugin: RuntimePlugin)
-    fun get(path: Path): RuntimePlugin?
-    fun remove(path: Path): RuntimePlugin?
-    fun entries(): Map<Path, RuntimePlugin>
+    fun put(path: Path, plugin: BasePlugin)
+    fun get(path: Path): BasePlugin?
+    fun remove(path: Path): BasePlugin?
+    fun entries(): Map<Path, BasePlugin>
 }
 
 // ── Plugin Contracts ──
-
-interface PluginContext {
-    val sourcePluginId: String
-    fun registerProvider(provider: MainAPI)
-    fun registerExtractor(extractor: MainAPI)
-}
-
-interface RuntimePlugin {
-    fun onLoad(context: PluginContext)
-    fun beforeUnload()
-}
-
-// ── Registries ──
-
-interface ProviderRegistry {
-    fun add(provider: MainAPI, sourcePluginId: String)
-    fun removeBySource(sourcePluginId: String)
-    fun snapshot(): List<MainAPI>
-    fun findByName(name: String): MainAPI?
-}
-
-interface ExtractorRegistry {
-    fun add(extractor: MainAPI, sourcePluginId: String)
-    fun removeBySource(sourcePluginId: String)
-    fun snapshot(): List<MainAPI>
-    fun findByName(name: String): MainAPI?
-}

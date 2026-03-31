@@ -6,8 +6,12 @@ cloudstream = "v4.7.0"
 nicehttp = "0.4.17"
 coroutines = "1.7.3"
 kotlinx-serialization-json = "1.7.3"
+dex2jar = "2.4"
 
 [libraries]
+dex2jar-translator = { module = "com.github.pxb1988.dex2jar:dex-translator", version.ref = "dex2jar" }
+dex2jar-reader = { module = "com.github.pxb1988.dex2jar:dex-reader", version.ref = "dex2jar" }
+dex2jar-tools = { module = "com.github.pxb1988.dex2jar:dex-tools", version.ref = "dex2jar" }
 ktor-server-call-logging = { module = "io.ktor:ktor-server-call-logging", version.ref = "ktor" }
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }

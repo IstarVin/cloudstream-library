@@ -1,15 +1,22 @@
 import com.istarvin.cloudstream.pluginmanager.PluginManager
 import com.istarvin.cloudstream.pluginmanager.PluginManagerConfig
+import com.istarvin.cloudstream.pluginmanager.getMainPage
 import kotlin.io.path.Path
 
 suspend fun main() {
     val pluginManager = PluginManager(PluginManagerConfig(Path("tmp")))
 
-    println(pluginManager.listInstalledPlugins())
-    println(pluginManager.loadAllPlugins())
-    println(pluginManager.listProviders())
+//    val repoUrl = "https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/repo.json"
 
-    val res = pluginManager.search("StreamPlay", "pursuit of jade")
+    pluginManager.listInstalledPlugins()
 
-    println(res)
+    val asd = pluginManager.getProvider("StreamPlay")
+    if (asd != null) {
+        asd.mainPage.first().let {
+            val res = asd.getMainPage(1, it)
+
+            println(res)
+        }
+        asd.mainPage
+    }
 }

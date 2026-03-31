@@ -1,7 +1,9 @@
 package com.istarvin.cloudstream.pluginmanager.orchestrator
 
+import android.content.Context
 import com.istarvin.cloudstream.pluginmanager.contracts.*
-import com.istarvin.cloudstream.pluginmanager.runtime.DefaultPluginContext
+import com.istarvin.cloudstream.pluginmanager.runtime.MockAndroidContext
+import com.lagradost.cloudstream3.APIHolder
 import java.nio.file.Path
 
 class PluginOrchestrator(
@@ -14,9 +16,7 @@ class PluginOrchestrator(
     private val pluginSecurityPolicy: PluginSecurityPolicy,
     private val pluginManifestReader: PluginManifestReader,
     private val pluginClassFactory: PluginClassFactory,
-    private val pluginRuntimeStore: PluginRuntimeStore,
-    private val providerRegistry: ProviderRegistry,
-    private val extractorRegistry: ExtractorRegistry
+    private val pluginRuntimeStore: PluginRuntimeStore
 ) {
 
     // ── Repository Management ──
@@ -25,11 +25,9 @@ class PluginOrchestrator(
         val resolved = repositoryUrlResolver.resolve(input) ?: return null
         val manifest = repositoryGateway.fetchRepositoryManifest(resolved) ?: return null
 
-        val record = RepositoryRecord(
-            name = customName?.takeIf { it.isNotBlank() } ?: manifest.name,
+        val record = RepositoryRecord(name = customName?.takeIf { it.isNotBlank() } ?: manifest.name,
             url = resolved,
-            iconUrl = manifest.iconUrl
-        )
+            iconUrl = manifest.iconUrl)
 
         repositoryStore.upsert(record)
         refreshRepositoryCatalog(resolved)
@@ -38,9 +36,7 @@ class PluginOrchestrator(
 
     suspend fun removeRepository(url: String) {
         // Uninstall all plugins from this repository
-        installedPluginStore.list()
-            .filter { it.repositoryUrl == url }
-            .forEach { uninstallPlugin(it.filePath) }
+        installedPluginStore.list().filter { it.repositoryUrl == url }.forEach { uninstallPlugin(it.filePath) }
 
         repositoryStore.removeByUrl(url)
     }
@@ -92,12 +88,11 @@ class PluginOrchestrator(
     // ── Install / Uninstall ──
 
     suspend fun installPlugin(
-        repositoryUrl: String,
-        internalName: String,
-        loadAfterInstall: Boolean = true
+        repositoryUrl: String, internalName: String, loadAfterInstall: Boolean = true
     ): InstallResult {
-        val entry = pluginIndexStore.find(repositoryUrl, internalName)
-            ?: return InstallResult.NotFound(repositoryUrl, internalName)
+        val entry = pluginIndexStore.find(repositoryUrl, internalName) ?: return InstallResult.NotFound(
+            repositoryUrl, internalName
+        )
 
         val binary = repositoryGateway.downloadPluginBinary(entry.url)
         val trusted = pluginSecurityPolicy.verify(entry, binary)
@@ -145,14 +140,13 @@ class PluginOrchestrator(
 
     fun unloadPlugin(filePath: String) {
         val path = Path.of(filePath)
-        val sourceId = filePath
 
         pluginRuntimeStore.remove(path)?.let { plugin ->
             runCatching { plugin.beforeUnload() }
         }
 
-        providerRegistry.removeBySource(sourceId)
-        extractorRegistry.removeBySource(sourceId)
+        APIHolder.apis.filter { it.sourcePlugin == filePath }
+            .forEach { APIHolder.removePluginMapping(it) }
     }
 
     suspend fun listInstalledPlugins(): List<InstalledPlugin> {
@@ -162,16 +156,20 @@ class PluginOrchestrator(
     private suspend fun loadPlugin(installed: InstalledPlugin): Boolean {
         val manifest = pluginManifestReader.readManifest(installed.resolvedPath()) ?: return false
 
-        val instance = pluginClassFactory.create(installed.resolvedPath(), manifest.pluginClassName)
-            ?: return false
+        val instance = pluginClassFactory.create(installed.resolvedPath(), manifest.pluginClassName) ?: return false
 
         // Unload any previous version first
         unloadPlugin(installed.filePath)
 
-        val sourceId = installed.filePath
-        val context = DefaultPluginContext(sourceId, providerRegistry, extractorRegistry)
+        val apisBefore = APIHolder.apis.toSet()
 
-        instance.onLoad(context)
+        val load = instance.javaClass.getMethod("load", Context::class.java)
+        load.invoke(instance, MockAndroidContext())
+
+        // Tag any newly registered providers with their source plugin path so unload works
+        APIHolder.apis.filter { it !in apisBefore && it.sourcePlugin == null }
+            .forEach { it.sourcePlugin = installed.filePath }
+
         pluginRuntimeStore.put(installed.resolvedPath(), instance)
         return true
     }

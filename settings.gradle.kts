@@ -11,3 +11,4 @@ dependencyResolutionManagement {
 
 include(":server")
 include(":library")
+include(":libs")
