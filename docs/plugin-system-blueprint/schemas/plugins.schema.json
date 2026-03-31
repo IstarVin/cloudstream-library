@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/plugin-system/plugins.schema.json",
+  "title": "Plugin Catalog",
+  "description": "Array of installable plugin entries.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/pluginEntry"
+  },
+  "$defs": {
+    "pluginEntry": {
+      "type": "object",
+      "required": [
+        "url",
+        "status",
+        "version",
+        "apiVersion",
+        "name",
+        "internalName",
+        "authors"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Direct URL to plugin archive (.cs3)."
+        },
+        "status": {
+          "type": "integer",
+          "enum": [0, 1, 2, 3],
+          "description": "Remote status: 0 down, 1 ok, 2 slow, 3 beta-only."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "Remote plugin version used for update checks."
+        },
+        "apiVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Plugin API contract version."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Plugin display name."
+        },
+        "internalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9._ -]+$",
+          "description": "Stable technical identifier used for storage/update mapping."
+        },
+        "authors": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "List of plugin authors."
+        },
+        "description": {
+          "type": ["string", "null"],
+          "maxLength": 4000
+        },
+        "repositoryUrl": {
+          "type": ["string", "null"],
+          "format": "uri",
+          "description": "Source repository URL for this plugin entry."
+        },
+        "tvTypes": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "description": "Optional media type tags for filtering."
+        },
+        "language": {
+          "type": ["string", "null"],
+          "maxLength": 35,
+          "description": "Optional language tag (for example en, fr, zh-TW)."
+        },
+        "iconUrl": {
+          "type": ["string", "null"],
+          "format": "uri"
+        },
+        "fileSize": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Optional plugin file size in bytes."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
