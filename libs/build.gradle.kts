@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation(libs.cloudstream.library)
+    implementation(libs.nicehttp)
+    implementation(libs.kotlinx.serialization.json)
 }
 
 kotlin {

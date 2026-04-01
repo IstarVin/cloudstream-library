@@ -33,6 +33,7 @@ fun Application.module(
 ) {
     launch {
         pluginService.refreshCatalogs()
+        pluginService.loadAllPlugins()
     }
 
     install(CallLogging) {

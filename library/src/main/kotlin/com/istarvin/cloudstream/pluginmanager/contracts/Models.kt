@@ -49,6 +49,7 @@ enum class RemotePluginStatus(val code: Int) {
     }
 }
 
+@Suppress("unused")
 @Serializable
 enum class InstallSource {
     ONLINE,

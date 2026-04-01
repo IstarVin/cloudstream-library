@@ -131,12 +131,14 @@ class PluginOrchestrator(
         )
         installedPluginStore.upsert(updated)
 
-        val canLoad = updated.enabled && RemotePluginStatus.fromCode(entry.status) != RemotePluginStatus.DOWN
-        if (canLoad) {
-            val pluginPath = updated.resolvedPath()
-            val jarCachePath = pluginPath.resolveSibling("${pluginPath.nameWithoutExtension}.jar")
-            if (jarCachePath.exists()) jarCachePath.deleteExisting()
+        val pluginPath = updated.resolvedPath()
+        val jarCachePath = pluginPath.resolveSibling("${pluginPath.nameWithoutExtension}.jar")
+        if (jarCachePath.exists()) jarCachePath.deleteExisting()
 
+        if (updated.enabled && RemotePluginStatus.fromCode(entry.status) != RemotePluginStatus.DOWN && pluginRuntimeStore.get(
+                pluginPath
+            ) != null
+        ) {
             loadPlugin(updated)
         }
     }
@@ -261,8 +263,7 @@ class PluginOrchestrator(
      * @throws PluginLoadError if the plugin class cannot be loaded
      */
     suspend fun loadPlugin(filePath: String) {
-        val installed = installedPluginStore.findByPath(filePath)
-            ?: throw PluginNotInstalledError(filePath)
+        val installed = installedPluginStore.findByPath(filePath) ?: throw PluginNotInstalledError(filePath)
         loadPlugin(installed)
     }
 
@@ -284,6 +285,7 @@ class PluginOrchestrator(
             val load = instance.javaClass.getMethod("load", Context::class.java)
             load.invoke(instance, MockAndroidContext())
         } catch (e: Exception) {
+            logger.log(Level.WARNING, "Failed to load plugin '${installed.internalName}': ${e.message}", e)
             throw PluginLoadError(installed.resolvedPath(), "Plugin load() method failed", e)
         }
 
