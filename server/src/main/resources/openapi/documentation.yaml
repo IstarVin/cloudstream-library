@@ -75,8 +75,12 @@ paths:
       parameters:
         - $ref: "#/components/parameters/RepositoryUrlQuery"
       responses:
-        "204":
+        "200":
           description: Repository removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
         "400":
           description: The url query parameter was missing.
           content:
@@ -100,9 +104,7 @@ paths:
           content:
             application/json:
               schema:
-                anyOf:
-                  - $ref: "#/components/schemas/RepositoryRefreshAllResponse"
-                  - $ref: "#/components/schemas/RepositoryRefreshOneResponse"
+                $ref: "#/components/schemas/RefreshResponse"
   /api/plugins/available:
     get:
       tags:
@@ -147,10 +149,20 @@ paths:
       parameters:
         - $ref: "#/components/parameters/FilePathQuery"
       responses:
-        "204":
+        "200":
           description: Plugin uninstalled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
         "400":
-          description: The name query parameter was missing.
+          description: The filePath query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No installed plugin exists at the requested file path.
           content:
             application/json:
               schema:
@@ -193,6 +205,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InstallResultResponse"
+        "502":
+          description: Installation failed due to an upstream repository or network error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstallResultResponse"
   /api/plugins/load-all:
     post:
       tags:
@@ -218,7 +236,25 @@ paths:
       responses:
         "200":
           description: Plugin loaded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
   /api/plugins/loaded:
+    get:
+      tags:
+        - Plugins
+      operationId: listLoadedPlugins
+      summary: List loaded plugins
+      description: Placeholder endpoint currently returning an empty response body.
+      responses:
+        "200":
+          description: Loaded plugins response placeholder.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: ""
     delete:
       tags:
         - Plugins
@@ -228,10 +264,20 @@ paths:
       parameters:
         - $ref: "#/components/parameters/FilePathQuery"
       responses:
-        "204":
+        "200":
           description: Plugin unloaded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
         "400":
-          description: The name query parameter was missing.
+          description: The filePath query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No installed plugin exists at the requested file path.
           content:
             application/json:
               schema:
@@ -284,11 +330,13 @@ paths:
         - $ref: "#/components/parameters/PageQuery"
       responses:
         "200":
-          description: Search results.
+          description: Search results, or an informational message when no results were found.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SearchResponseList"
+                anyOf:
+                  - $ref: "#/components/schemas/SearchResponseList"
+                  - $ref: "#/components/schemas/MessageResponse"
         "400":
           description: The query parameter was missing.
           content:
@@ -296,7 +344,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Provider not found or no search results were returned.
+          description: Provider not found.
           content:
             application/json:
               schema:
@@ -350,7 +398,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Provider not found or no main page results were returned.
+          description: Provider not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: The provider could not return main page data for the requested section.
           content:
             application/json:
               schema:
@@ -384,7 +438,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Provider not found or content could not be loaded.
+          description: Provider not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: The provider could not load content from the given URL.
           content:
             application/json:
               schema:
@@ -399,7 +459,8 @@ paths:
         Opens a Server-Sent Events stream. Validation and provider failures are emitted as SSE
         `error` events rather than non-2xx HTTP responses. Event payloads are JSON strings with
         these shapes: `link` uses ExtractorLink, `subtitle` uses SubtitleFile, `complete` uses
-        LoadLinksCompletePayload, and `error` uses LoadLinksErrorPayload.
+        LoadLinksCompletePayload, and `error` uses ErrorResponse fields (`error`, `detail`,
+        `path`).
       parameters:
         - $ref: "#/components/parameters/ProviderName"
         - $ref: "#/components/parameters/LoadLinksDataQuery"
@@ -513,6 +574,12 @@ components:
       properties:
         error:
           type: string
+        detail:
+          type: string
+          nullable: true
+        path:
+          type: string
+          nullable: true
     AddRepositoryRequest:
       type: object
       required:
@@ -539,31 +606,21 @@ components:
           type: string
           format: uri
           nullable: true
-    RepositoryRefreshAllResponse:
+    RefreshResponse:
       type: object
       required:
-        - totalEntries
+        - message
+        - pluginCount
       properties:
-        totalEntries:
-          type: integer
-          format: int32
-    RepositoryRefreshOneResponse:
-      type: object
-      required:
-        - repositoryUrl
-        - count
-        - entries
-      properties:
+        message:
+          type: string
         repositoryUrl:
           type: string
           format: uri
-        count:
+          nullable: true
+        pluginCount:
           type: integer
           format: int32
-        entries:
-          type: array
-          items:
-            $ref: "#/components/schemas/PluginIndexEntry"
     InstallPluginRequest:
       type: object
       required:
@@ -717,6 +774,7 @@ components:
             - success
             - not_found
             - rejected
+            - error
         plugin:
           $ref: "#/components/schemas/InstalledPluginDto"
           nullable: true
@@ -726,16 +784,28 @@ components:
         reason:
           type: string
           nullable: true
+    MessageResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+        detail:
+          type: string
+          nullable: true
     LoadAllPluginsResponse:
       type: object
       required:
-        - status
+        - message
+        - providerCount
         - providers
       properties:
-        status:
+        message:
           type: string
-          enum:
-            - ok
+        providerCount:
+          type: integer
+          format: int32
         providers:
           type: array
           items:
@@ -1360,12 +1430,14 @@ components:
     LoadLinksErrorPayload:
       type: object
       description: >-
-        Error event payload emitted over the SSE stream. Validation failures (provider not found,
-        missing data parameter) use an `error` field; runtime exceptions use a `message` field.
+        Error event payload emitted over the SSE stream, matching ErrorResponse.
       properties:
         error:
           type: string
           nullable: true
-        message:
+        detail:
+          type: string
+          nullable: true
+        path:
           type: string
           nullable: true
