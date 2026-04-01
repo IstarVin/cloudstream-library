@@ -14,8 +14,10 @@ interface RepositoryUrlResolver {
 interface RepositoryGateway {
     /** @throws ManifestFetchError if the manifest cannot be fetched or parsed. */
     suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest
+
     /** @throws PluginIndexFetchError if the plugin list cannot be fetched or parsed. */
     suspend fun fetchPluginIndex(pluginListUrl: String): List<PluginIndexEntry>
+
     /** @throws PluginDownloadError if the binary cannot be downloaded. */
     suspend fun downloadPluginBinary(pluginUrl: String): ByteArray
 }
@@ -65,7 +67,7 @@ interface PluginClassFactory {
 }
 
 interface PathBoundStore<T> {
-    fun put(path: Path, value: T)
+    fun put(path: Path, value: T & Any)
     fun get(path: Path): T?
     fun remove(path: Path): T?
     fun entries(): Map<Path, T>
