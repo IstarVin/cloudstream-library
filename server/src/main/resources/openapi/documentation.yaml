@@ -240,12 +240,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
+        "400":
+          description: The filePath query parameter was missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No installed plugin exists at the requested file path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: The plugin manifest or runtime load step failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/plugins/loaded:
     get:
       tags:
         - Plugins
       operationId: listLoadedPlugins
-      summary: List laoded plugins
+      summary: List loaded plugins
       responses:
         "200":
           description: Loaded plugins.
@@ -272,12 +290,6 @@ paths:
                 $ref: "#/components/schemas/MessageResponse"
         "400":
           description: The filePath query parameter was missing.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: No installed plugin exists at the requested file path.
           content:
             application/json:
               schema:
@@ -458,9 +470,9 @@ paths:
       description: >-
         Opens a Server-Sent Events stream. Validation and provider failures are emitted as SSE
         `error` events rather than non-2xx HTTP responses. Event payloads are JSON strings with
-        these shapes: `link` uses ExtractorLink, `subtitle` uses SubtitleFile, `complete` uses
-        LoadLinksCompletePayload, and `error` uses ErrorResponse fields (`error`, `detail`,
-        `path`).
+        these shapes: `link` uses ExtractorLinkPayload (base, DRM, or playlist variants),
+        `subtitle` uses SubtitleFile, `complete` uses LoadLinksCompletePayload, and `error`
+        uses ErrorResponse fields (`error`, `detail`, `path`).
       parameters:
         - $ref: "#/components/parameters/ProviderName"
         - $ref: "#/components/parameters/LoadLinksDataQuery"
@@ -642,7 +654,6 @@ components:
       properties:
         url:
           type: string
-          format: uri
     RemotePluginStatusCode:
       type: integer
       format: int32
@@ -1357,6 +1368,17 @@ components:
         headers:
           $ref: "#/components/schemas/HeaderMap"
           nullable: true
+    PlayListItem:
+      type: object
+      required:
+        - url
+        - durationUs
+      properties:
+        url:
+          type: string
+        durationUs:
+          type: integer
+          format: int64
     ExtractorLinkType:
       type: string
       enum:
@@ -1402,6 +1424,55 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AudioFile"
+        isM3u8:
+          type: boolean
+          readOnly: true
+        isDash:
+          type: boolean
+          readOnly: true
+    DrmExtractorLink:
+      allOf:
+        - $ref: "#/components/schemas/ExtractorLink"
+        - type: object
+          required:
+            - uuid
+            - keyRequestParameters
+          properties:
+            kid:
+              type: string
+              nullable: true
+            key:
+              type: string
+              nullable: true
+            uuid:
+              type: string
+              format: uuid
+            kty:
+              type: string
+              nullable: true
+            keyRequestParameters:
+              $ref: "#/components/schemas/HeaderMap"
+            licenseUrl:
+              type: string
+              nullable: true
+    ExtractorLinkPlayList:
+      allOf:
+        - $ref: "#/components/schemas/ExtractorLink"
+        - type: object
+          required:
+            - playlist
+          properties:
+            playlist:
+              type: array
+              items:
+                $ref: "#/components/schemas/PlayListItem"
+    ExtractorLinkPayload:
+      description: >-
+        Extracted media link payload emitted in load-links SSE `link` events.
+      anyOf:
+        - $ref: "#/components/schemas/ExtractorLink"
+        - $ref: "#/components/schemas/DrmExtractorLink"
+        - $ref: "#/components/schemas/ExtractorLinkPlayList"
     SubtitleFile:
       type: object
       required:
@@ -1428,16 +1499,7 @@ components:
         success:
           type: boolean
     LoadLinksErrorPayload:
-      type: object
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
       description: >-
-        Error event payload emitted over the SSE stream, matching ErrorResponse.
-      properties:
-        error:
-          type: string
-          nullable: true
-        detail:
-          type: string
-          nullable: true
-        path:
-          type: string
-          nullable: true
+        Error event payload emitted over the SSE stream.
