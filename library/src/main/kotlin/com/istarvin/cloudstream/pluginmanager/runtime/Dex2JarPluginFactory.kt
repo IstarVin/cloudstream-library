@@ -6,7 +6,6 @@ import com.lagradost.cloudstream3.plugins.BasePlugin
 import java.net.URLClassLoader
 import java.nio.file.Path
 import kotlin.io.path.exists
-import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 
 /**
@@ -20,9 +19,9 @@ import kotlin.io.path.nameWithoutExtension
  * to avoid re-converting on every load.
  */
 class Dex2JarPluginFactory : PluginClassFactory {
-    override suspend fun create(pluginFile: Path, pluginClassName: String): BasePlugin? {
+    override suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin?, URLClassLoader?> {
         val file = pluginFile.toFile()
-        if (!file.exists()) return null
+        if (!file.exists()) return Pair(null, null)
 
         val jarCachePath = pluginFile.resolveSibling("${pluginFile.nameWithoutExtension}.jar")
 
@@ -30,15 +29,14 @@ class Dex2JarPluginFactory : PluginClassFactory {
             Dex2jar.from(file).skipDebug(true).to(jarCachePath)
         }
 
-        return runCatching {
+        return run {
             val classLoader = URLClassLoader(
                 arrayOf(jarCachePath.toUri().toURL()), javaClass.classLoader
             )
             val pluginClass = Class.forName(pluginClassName, true, classLoader)
             val instance = pluginClass.getDeclaredConstructor().newInstance()
-            val plugin = instance as? BasePlugin ?: return@runCatching null
-            plugin.filename = pluginFile.name
-            plugin
-        }.getOrThrow()
+
+            Pair(instance as? BasePlugin, classLoader)
+        }
     }
 }

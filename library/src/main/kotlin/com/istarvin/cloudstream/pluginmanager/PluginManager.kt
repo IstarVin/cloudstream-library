@@ -7,6 +7,7 @@ import com.istarvin.cloudstream.pluginmanager.network.DefaultRepositoryGateway
 import com.istarvin.cloudstream.pluginmanager.network.DefaultRepositoryUrlResolver
 import com.istarvin.cloudstream.pluginmanager.orchestrator.PluginOrchestrator
 import com.istarvin.cloudstream.pluginmanager.runtime.Dex2JarPluginFactory
+import com.istarvin.cloudstream.pluginmanager.runtime.InMemoryClassLoaderStore
 import com.istarvin.cloudstream.pluginmanager.runtime.InMemoryPluginRuntimeStore
 import com.istarvin.cloudstream.pluginmanager.runtime.ZipManifestReader
 import com.istarvin.cloudstream.pluginmanager.storage.FileSystemPluginBinaryStore
@@ -53,6 +54,7 @@ class PluginManager(config: PluginManagerConfig) {
         val pluginIndexStore = InMemoryPluginIndexStore()
         val pluginBinaryStore = FileSystemPluginBinaryStore(baseDir.resolve("plugins"))
         val pluginRuntimeStore = InMemoryPluginRuntimeStore()
+        val classLoaderStore = InMemoryClassLoaderStore()
 
         val securityPolicy = object : PluginSecurityPolicy {
             override suspend fun verify(entry: PluginIndexEntry, binary: ByteArray): Boolean = true
@@ -68,7 +70,8 @@ class PluginManager(config: PluginManagerConfig) {
             pluginSecurityPolicy = securityPolicy,
             pluginManifestReader = ZipManifestReader(),
             pluginClassFactory = Dex2JarPluginFactory(),
-            pluginRuntimeStore = pluginRuntimeStore
+            pluginRuntimeStore = pluginRuntimeStore,
+            classLoaderStore = classLoaderStore
         )
     }
 

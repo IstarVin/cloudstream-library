@@ -14,7 +14,14 @@ data class ProviderInfo(
 )
 
 data class ErrorResponse(
-    val error: String
+    val error: String,
+    val detail: String? = null,
+    val path: String? = null
+)
+
+data class MessageResponse(
+    val message: String,
+    val detail: String? = null
 )
 
 data class InstallResultResponse(
@@ -31,4 +38,16 @@ data class InstalledPluginDto(
     val filePath: String,
     val version: Int,
     val enabled: Boolean
+)
+
+data class PluginLoadAllResponse(
+    val message: String,
+    val providerCount: Int,
+    val providers: List<String>
+)
+
+data class RefreshResponse(
+    val message: String,
+    val repositoryUrl: String? = null,
+    val pluginCount: Int
 )

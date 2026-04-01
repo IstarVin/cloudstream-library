@@ -1,6 +1,7 @@
 package com.istarvin.cloudstream.pluginmanager.contracts
 
 import com.lagradost.cloudstream3.plugins.BasePlugin
+import java.net.URLClassLoader
 import java.nio.file.Path
 
 // ── Repository Layer ──
@@ -54,14 +55,16 @@ interface PluginManifestReader {
 }
 
 interface PluginClassFactory {
-    suspend fun create(pluginFile: Path, pluginClassName: String): BasePlugin?
+    suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin?, URLClassLoader?>
 }
 
-interface PluginRuntimeStore {
-    fun put(path: Path, plugin: BasePlugin)
-    fun get(path: Path): BasePlugin?
-    fun remove(path: Path): BasePlugin?
-    fun entries(): Map<Path, BasePlugin>
+interface PathBoundStore<T> {
+    fun put(path: Path, value: T)
+    fun get(path: Path): T?
+    fun remove(path: Path): T?
+    fun entries(): Map<Path, T>
 }
 
-// ── Plugin Contracts ──
+interface PluginRuntimeStore : PathBoundStore<BasePlugin>
+
+interface ClassLoaderStore : PathBoundStore<URLClassLoader>

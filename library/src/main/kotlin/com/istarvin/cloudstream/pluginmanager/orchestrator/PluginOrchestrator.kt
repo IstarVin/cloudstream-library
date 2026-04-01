@@ -2,11 +2,15 @@ package com.istarvin.cloudstream.pluginmanager.orchestrator
 
 import android.content.Context
 import com.istarvin.cloudstream.pluginmanager.contracts.*
+import com.istarvin.cloudstream.pluginmanager.runtime.InMemoryClassLoaderStore
 import com.istarvin.cloudstream.pluginmanager.runtime.MockAndroidContext
 import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.utils.ExtractorApi
+import com.lagradost.cloudstream3.utils.extractorApis
 import java.nio.file.Path
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
+import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 
 class PluginOrchestrator(
@@ -19,7 +23,8 @@ class PluginOrchestrator(
     private val pluginSecurityPolicy: PluginSecurityPolicy,
     private val pluginManifestReader: PluginManifestReader,
     private val pluginClassFactory: PluginClassFactory,
-    private val pluginRuntimeStore: PluginRuntimeStore
+    private val pluginRuntimeStore: PluginRuntimeStore,
+    private val classLoaderStore: ClassLoaderStore = InMemoryClassLoaderStore()
 ) {
 
     // ── Repository Management ──
@@ -80,17 +85,14 @@ class PluginOrchestrator(
     }
 
     private suspend fun syncInstalledPluginsWithCatalog(
-        repositoryUrl: String,
-        entries: List<PluginIndexEntry>
+        repositoryUrl: String, entries: List<PluginIndexEntry>
     ) {
         if (entries.isEmpty()) return
 
         val latestByInternalName = entries.associateBy { it.internalName }
 
-        installedPluginStore.list()
-            .asSequence()
-            .filter { it.source == InstallSource.ONLINE && it.repositoryUrl == repositoryUrl }
-            .forEach { installed ->
+        installedPluginStore.list().asSequence()
+            .filter { it.source == InstallSource.ONLINE && it.repositoryUrl == repositoryUrl }.forEach { installed ->
                 val latest = latestByInternalName[installed.internalName] ?: return@forEach
                 if (latest.version == installed.version) return@forEach
 
@@ -101,8 +103,7 @@ class PluginOrchestrator(
     }
 
     private suspend fun updateInstalledPluginFromCatalog(
-        installed: InstalledPlugin,
-        entry: PluginIndexEntry
+        installed: InstalledPlugin, entry: PluginIndexEntry
     ) {
         val binary = repositoryGateway.downloadPluginBinary(entry.url)
         val trusted = pluginSecurityPolicy.verify(entry, binary)
@@ -111,8 +112,7 @@ class PluginOrchestrator(
         pluginBinaryStore.write(installed.resolvedPath(), binary)
 
         val updated = installed.copy(
-            pluginUrl = entry.url,
-            version = entry.version
+            pluginUrl = entry.url, version = entry.version
         )
         installedPluginStore.upsert(updated)
 
@@ -120,8 +120,7 @@ class PluginOrchestrator(
         if (canLoad) {
             val pluginPath = updated.resolvedPath()
             val jarCachePath = pluginPath.resolveSibling("${pluginPath.nameWithoutExtension}.jar")
-            if (jarCachePath.exists())
-                jarCachePath.deleteExisting()
+            if (jarCachePath.exists()) jarCachePath.deleteExisting()
 
             loadPlugin(updated)
         }
@@ -197,8 +196,19 @@ class PluginOrchestrator(
             runCatching { plugin.beforeUnload() }
         }
 
-        APIHolder.apis.filter { it.sourcePlugin == filePath }
-            .forEach { APIHolder.removePluginMapping(it) }
+        classLoaderStore.remove(path)?.let { classLoader ->
+            runCatching { classLoader.close() }
+        }
+
+        synchronized(APIHolder.apis) {
+            APIHolder.apis.filter { it.sourcePlugin == filePath }.forEach { APIHolder.removePluginMapping(it) }
+        }
+
+        synchronized(APIHolder.allProviders) {
+            APIHolder.allProviders.removeIf { provider -> provider.sourcePlugin == path.name }
+        }
+
+        extractorApis.removeIf { provider: ExtractorApi -> provider.sourcePlugin == filePath }
     }
 
     suspend fun listInstalledPlugins(): List<InstalledPlugin> {
@@ -213,21 +223,19 @@ class PluginOrchestrator(
     private suspend fun loadPlugin(installed: InstalledPlugin): Boolean {
         val manifest = pluginManifestReader.readManifest(installed.resolvedPath()) ?: return false
 
-        val instance = pluginClassFactory.create(installed.resolvedPath(), manifest.pluginClassName) ?: return false
+        val (instance, classLoader) = pluginClassFactory.create(installed.resolvedPath(), manifest.pluginClassName)
+        if (instance == null || classLoader == null) return false
+
+        instance.filename = installed.filePath
 
         // Unload any previous version first
         unloadPlugin(installed.filePath)
 
-        val apisBefore = APIHolder.apis.toSet()
-
         val load = instance.javaClass.getMethod("load", Context::class.java)
         load.invoke(instance, MockAndroidContext())
 
-        // Tag any newly registered providers with their source plugin path so unload works
-        APIHolder.apis.filter { it !in apisBefore && it.sourcePlugin == null }
-            .forEach { it.sourcePlugin = installed.filePath }
-
         pluginRuntimeStore.put(installed.resolvedPath(), instance)
+        classLoaderStore.put(installed.resolvedPath(), classLoader)
         return true
     }
 }

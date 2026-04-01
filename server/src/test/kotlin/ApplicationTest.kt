@@ -49,6 +49,9 @@ class ApplicationTest {
         }
         client.get("/api/providers/NonExistent").apply {
             assertEquals(HttpStatusCode.NotFound, status)
+            val body = bodyAsText()
+            assertTrue(body.contains("Provider not found"))
+            assertTrue(body.contains("NonExistent"))
         }
     }
 }

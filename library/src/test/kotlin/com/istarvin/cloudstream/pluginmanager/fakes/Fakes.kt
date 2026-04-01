@@ -2,6 +2,7 @@ package com.istarvin.cloudstream.pluginmanager.fakes
 
 import com.istarvin.cloudstream.pluginmanager.contracts.*
 import com.lagradost.cloudstream3.plugins.BasePlugin
+import java.net.URLClassLoader
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
@@ -102,18 +103,20 @@ class StubBasePlugin(val id: String = "stub") : BasePlugin() {
 }
 
 class FakePluginClassFactory : PluginClassFactory {
-    private val plugins = mutableMapOf<Path, BasePlugin?>()
+    private val plugins = mutableMapOf<Path, Pair<BasePlugin?, URLClassLoader?>>()
 
-    fun setPlugin(path: Path, plugin: BasePlugin?) { plugins[path] = plugin }
+    fun setPlugin(path: Path, plugin: BasePlugin?, classLoader: URLClassLoader? = URLClassLoader(emptyArray())) {
+        plugins[path] = plugin to classLoader
+    }
 
-    override suspend fun create(pluginFile: Path, pluginClassName: String): BasePlugin? =
-        plugins[pluginFile]
+    override suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin?, URLClassLoader?> =
+        plugins[pluginFile] ?: (null to null)
 }
 
 class FakePluginRuntimeStore : PluginRuntimeStore {
     private val loaded = ConcurrentHashMap<Path, BasePlugin>()
 
-    override fun put(path: Path, plugin: BasePlugin) { loaded[path] = plugin }
+    override fun put(path: Path, value: BasePlugin) { loaded[path] = value }
     override fun get(path: Path): BasePlugin? = loaded[path]
     override fun remove(path: Path): BasePlugin? = loaded.remove(path)
     override fun entries(): Map<Path, BasePlugin> = loaded.toMap()

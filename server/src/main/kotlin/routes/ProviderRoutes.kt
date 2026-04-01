@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.istarvin.cloudstream.pluginmanager.getMainPage
 import com.istarvin.models.ErrorResponse
 import com.istarvin.models.LoadContentRequest
+import com.istarvin.models.MessageResponse
 import com.istarvin.models.ProviderInfo
 import com.istarvin.pluginManager
 import com.lagradost.cloudstream3.MainAPI
@@ -41,7 +42,14 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             val provider = findProvider() ?: return@get
             val query = call.queryParameters["query"]
             if (query.isNullOrBlank()) {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse("query parameter is required"))
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        error = "Missing required query parameter",
+                        detail = "The 'query' parameter is required to perform a search.",
+                        path = "/api/providers/${provider.name}/search"
+                    )
+                )
                 return@get
             }
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 1
@@ -49,7 +57,14 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             if (result != null) {
                 call.respond(result)
             } else {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("No search results"))
+                call.respond(
+                    HttpStatusCode.OK,
+                    MessageResponse(
+                        message = "Search completed with no results",
+                        detail = "No results found for query '$query' on provider '${provider.name}' (page $page). " +
+                                "Try a different search term or check if the provider supports this type of content."
+                    )
+                )
             }
         }
 
@@ -61,11 +76,32 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
         get("/{name}/get-main-page") {
             val provider = findProvider() ?: return@get
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 1
-            val name = call.queryParameters["name"] ?: return@get
+            val name = call.queryParameters["name"]
+            if (name.isNullOrBlank()) {
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        error = "Missing required query parameter",
+                        detail = "The 'name' query parameter is required to identify which main page section to fetch. " +
+                                "Use GET /api/providers/${provider.name}/main-pages to see available sections.",
+                        path = "/api/providers/${provider.name}/get-main-page"
+                    )
+                )
+                return@get
+            }
 
             val mainPageData = provider.mainPage.firstOrNull { it.name == name }
             if (mainPageData == null) {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse("Main page not found"))
+                val available = provider.mainPage.map { it.name }
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        error = "Main page section not found",
+                        detail = "No main page section named '$name' exists on provider '${provider.name}'. " +
+                                "Available sections: ${available.ifEmpty { listOf("(none — this provider has no main page sections)") }.joinToString(", ")}.",
+                        path = "/api/providers/${provider.name}/get-main-page"
+                    )
+                )
                 return@get
             }
 
@@ -73,7 +109,15 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             if (result != null) {
                 call.respond(result)
             } else {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("No main page results"))
+                call.respond(
+                    HttpStatusCode.BadGateway,
+                    ErrorResponse(
+                        error = "Failed to fetch main page data",
+                        detail = "Provider '${provider.name}' returned no data for section '$name' (page $page). " +
+                                "The upstream source may be temporarily unavailable.",
+                        path = "/api/providers/${provider.name}/get-main-page"
+                    )
+                )
             }
         }
 
@@ -81,14 +125,29 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             val provider = findProvider() ?: return@post
             val req = call.receive<LoadContentRequest>()
             if (req.url.isBlank()) {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse("url is required"))
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        error = "Missing required field",
+                        detail = "The 'url' field must be a non-empty content URL to load.",
+                        path = "/api/providers/${provider.name}/load"
+                    )
+                )
                 return@post
             }
             val result = provider.load(req.url)
             if (result != null) {
                 call.respond(result)
             } else {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("Failed to load content"))
+                call.respond(
+                    HttpStatusCode.BadGateway,
+                    ErrorResponse(
+                        error = "Failed to load content",
+                        detail = "Provider '${provider.name}' could not load content from '${req.url}'. " +
+                                "The URL may be invalid, the content may have been removed, or the upstream source is unreachable.",
+                        path = "/api/providers/${provider.name}/load"
+                    )
+                )
             }
         }
 
@@ -96,14 +155,29 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             val name = call.parameters["name"]
             val provider = name?.let { pluginManager.getProvider(it) }
             if (provider == null) {
-                send(ServerSentEvent(data = """{"error":"Provider not found"}""", event = "error"))
+                val errorPayload = objectMapper.writeValueAsString(
+                    ErrorResponse(
+                        error = "Provider not found",
+                        detail = if (name.isNullOrBlank()) "Provider name is required in the URL path."
+                        else "No loaded provider named '$name' was found. Verify the provider name and ensure its plugin is loaded.",
+                        path = "/api/providers/$name/load-links"
+                    )
+                )
+                send(ServerSentEvent(data = errorPayload, event = "error"))
                 close()
                 return@sse
             }
 
             val data = call.request.queryParameters["data"]
             if (data.isNullOrBlank()) {
-                send(ServerSentEvent(data = """{"error":"data query parameter is required"}""", event = "error"))
+                val errorPayload = objectMapper.writeValueAsString(
+                    ErrorResponse(
+                        error = "Missing required query parameter",
+                        detail = "The 'data' query parameter is required. It should contain the content data string obtained from a load response.",
+                        path = "/api/providers/$name/load-links"
+                    )
+                )
+                send(ServerSentEvent(data = errorPayload, event = "error"))
                 close()
                 return@sse
             }
@@ -128,8 +202,14 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
                     )
                     channel.trySend(SseEvent.Complete(success))
                 } catch (e: Exception) {
-                    val errorMsg = objectMapper.writeValueAsString(mapOf("message" to (e.message ?: "Unknown error")))
-                    channel.trySend(SseEvent.Error(errorMsg))
+                    val errorPayload = objectMapper.writeValueAsString(
+                        ErrorResponse(
+                            error = "Link extraction failed",
+                            detail = e.message ?: "An unknown error occurred while extracting links from provider '${name}'.",
+                            path = "/api/providers/$name/load-links"
+                        )
+                    )
+                    channel.trySend(SseEvent.Error(errorPayload))
                 } finally {
                     channel.close()
                 }
@@ -156,12 +236,28 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
 private suspend fun RoutingContext.findProvider(): MainAPI? {
     val name = call.pathParameters["name"]
     if (name.isNullOrBlank()) {
-        call.respond(HttpStatusCode.BadRequest, ErrorResponse("Provider name is required"))
+        call.respond(
+            HttpStatusCode.BadRequest,
+            ErrorResponse(
+                error = "Missing provider name",
+                detail = "A provider name is required in the URL path (e.g., /api/providers/{name}).",
+                path = call.request.path()
+            )
+        )
         return null
     }
     val provider = pluginManager.getProvider(name)
     if (provider == null) {
-        call.respond(HttpStatusCode.NotFound, ErrorResponse("Provider '$name' not found"))
+        call.respond(
+            HttpStatusCode.NotFound,
+            ErrorResponse(
+                error = "Provider not found",
+                detail = "No loaded provider named '$name' was found. " +
+                        "Make sure the plugin providing it is installed and loaded. " +
+                        "Use GET /api/providers to see all available providers.",
+                path = call.request.path()
+            )
+        )
         return null
     }
     return provider
