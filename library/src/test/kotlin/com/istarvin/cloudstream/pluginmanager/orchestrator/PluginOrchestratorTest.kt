@@ -123,16 +123,20 @@ class PluginOrchestratorTest {
     }
 
     @Test
-    fun `addRepository returns null when URL resolve fails`() = runTest {
+    fun `addRepository throws UrlResolutionError when URL resolve fails`() = runTest {
         urlResolver.willResolve(repoUrl, null)
-        assertNull(orchestrator.addRepository(repoUrl))
+        assertFailsWith<UrlResolutionError> {
+            orchestrator.addRepository(repoUrl)
+        }
     }
 
     @Test
-    fun `addRepository returns null when manifest fetch fails`() = runTest {
+    fun `addRepository throws ManifestFetchError when manifest fetch fails`() = runTest {
         urlResolver.willResolve(repoUrl, repoUrl)
         gateway.setManifest(repoUrl, null)
-        assertNull(orchestrator.addRepository(repoUrl))
+        assertFailsWith<ManifestFetchError> {
+            orchestrator.addRepository(repoUrl)
+        }
     }
 
     // ═══════════════════════════════════════════
@@ -207,10 +211,11 @@ class PluginOrchestratorTest {
     }
 
     @Test
-    fun `refreshRepositoryCatalog returns empty when manifest fetch fails`() = runTest {
+    fun `refreshRepositoryCatalog throws ManifestFetchError when manifest fetch fails`() = runTest {
         gateway.setManifest(repoUrl, null)
-        val entries = orchestrator.refreshRepositoryCatalog(repoUrl)
-        assertTrue(entries.isEmpty())
+        assertFailsWith<ManifestFetchError> {
+            orchestrator.refreshRepositoryCatalog(repoUrl)
+        }
     }
 
     // ═══════════════════════════════════════════

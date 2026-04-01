@@ -7,12 +7,16 @@ import java.nio.file.Path
 // ── Repository Layer ──
 
 interface RepositoryUrlResolver {
-    suspend fun resolve(input: String): String?
+    /** @throws UrlResolutionError if the input cannot be resolved to a valid URL. */
+    suspend fun resolve(input: String): String
 }
 
 interface RepositoryGateway {
-    suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest?
+    /** @throws ManifestFetchError if the manifest cannot be fetched or parsed. */
+    suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest
+    /** @throws PluginIndexFetchError if the plugin list cannot be fetched or parsed. */
     suspend fun fetchPluginIndex(pluginListUrl: String): List<PluginIndexEntry>
+    /** @throws PluginDownloadError if the binary cannot be downloaded. */
     suspend fun downloadPluginBinary(pluginUrl: String): ByteArray
 }
 
@@ -51,11 +55,13 @@ interface PluginSecurityPolicy {
 // ── Runtime Layer ──
 
 interface PluginManifestReader {
-    suspend fun readManifest(pluginFile: Path): PluginArchiveManifest?
+    /** @throws ManifestReadError if the manifest cannot be read from the plugin archive. */
+    suspend fun readManifest(pluginFile: Path): PluginArchiveManifest
 }
 
 interface PluginClassFactory {
-    suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin?, URLClassLoader?>
+    /** @throws PluginLoadError if the plugin class cannot be loaded or instantiated. */
+    suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin, URLClassLoader>
 }
 
 interface PathBoundStore<T> {

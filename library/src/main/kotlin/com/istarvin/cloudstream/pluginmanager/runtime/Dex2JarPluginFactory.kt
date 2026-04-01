@@ -2,6 +2,7 @@ package com.istarvin.cloudstream.pluginmanager.runtime
 
 import com.googlecode.d2j.dex.Dex2jar
 import com.istarvin.cloudstream.pluginmanager.contracts.PluginClassFactory
+import com.istarvin.cloudstream.pluginmanager.contracts.PluginLoadError
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import java.net.URLClassLoader
 import java.nio.file.Path
@@ -19,24 +20,36 @@ import kotlin.io.path.nameWithoutExtension
  * to avoid re-converting on every load.
  */
 class Dex2JarPluginFactory : PluginClassFactory {
-    override suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin?, URLClassLoader?> {
+    override suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin, URLClassLoader> {
         val file = pluginFile.toFile()
-        if (!file.exists()) return Pair(null, null)
+        if (!file.exists()) throw PluginLoadError(pluginFile, "Plugin file does not exist")
 
         val jarCachePath = pluginFile.resolveSibling("${pluginFile.nameWithoutExtension}.jar")
 
         if (!jarCachePath.exists()) {
-            Dex2jar.from(file).skipDebug(true).to(jarCachePath)
+            try {
+                Dex2jar.from(file).skipDebug(true).to(jarCachePath)
+            } catch (e: Exception) {
+                throw PluginLoadError(pluginFile, "DEX-to-JAR conversion failed", e)
+            }
         }
 
-        return run {
-            val classLoader = URLClassLoader(
-                arrayOf(jarCachePath.toUri().toURL()), javaClass.classLoader
-            )
+        val classLoader = URLClassLoader(
+            arrayOf(jarCachePath.toUri().toURL()), javaClass.classLoader
+        )
+
+        return try {
             val pluginClass = Class.forName(pluginClassName, true, classLoader)
             val instance = pluginClass.getDeclaredConstructor().newInstance()
-
-            Pair(instance as? BasePlugin, classLoader)
+            val basePlugin = instance as? BasePlugin
+                ?: throw PluginLoadError(pluginFile, "Class '$pluginClassName' is not a BasePlugin")
+            Pair(basePlugin, classLoader)
+        } catch (e: PluginLoadError) {
+            throw e
+        } catch (e: ClassNotFoundException) {
+            throw PluginLoadError(pluginFile, "Class '$pluginClassName' not found in plugin archive", e)
+        } catch (e: Exception) {
+            throw PluginLoadError(pluginFile, "Failed to instantiate plugin class '$pluginClassName'", e)
         }
     }
 }

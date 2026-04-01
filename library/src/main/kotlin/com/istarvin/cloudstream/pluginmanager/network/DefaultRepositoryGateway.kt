@@ -1,8 +1,6 @@
 package com.istarvin.cloudstream.pluginmanager.network
 
-import com.istarvin.cloudstream.pluginmanager.contracts.PluginIndexEntry
-import com.istarvin.cloudstream.pluginmanager.contracts.RepositoryGateway
-import com.istarvin.cloudstream.pluginmanager.contracts.RepositoryManifest
+import com.istarvin.cloudstream.pluginmanager.contracts.*
 import com.lagradost.cloudstream3.app
 import kotlinx.serialization.json.Json
 
@@ -10,24 +8,51 @@ class DefaultRepositoryGateway(
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) : RepositoryGateway {
 
-    override suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest? {
-        return runCatching {
-            val response = app.get(repositoryUrl)
-            if (!response.isSuccessful) return null
+    override suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest {
+        val response = try {
+            app.get(repositoryUrl)
+        } catch (e: Exception) {
+            throw ManifestFetchError(repositoryUrl, "Network request failed", e)
+        }
+        if (!response.isSuccessful) {
+            throw ManifestFetchError(repositoryUrl, "HTTP ${response.code}")
+        }
+        return try {
             json.decodeFromString<RepositoryManifest>(response.text)
-        }.getOrNull()
+        } catch (e: Exception) {
+            throw ManifestFetchError(repositoryUrl, "Invalid manifest JSON", e)
+        }
     }
 
     override suspend fun fetchPluginIndex(pluginListUrl: String): List<PluginIndexEntry> {
-        return runCatching {
-            val response = app.get(pluginListUrl)
-            if (!response.isSuccessful) return emptyList()
+        val response = try {
+            app.get(pluginListUrl)
+        } catch (e: Exception) {
+            throw PluginIndexFetchError(pluginListUrl, "Network request failed", e)
+        }
+        if (!response.isSuccessful) {
+            throw PluginIndexFetchError(pluginListUrl, "HTTP ${response.code}")
+        }
+        return try {
             json.decodeFromString<List<PluginIndexEntry>>(response.text)
-        }.getOrElse { emptyList() }
+        } catch (e: Exception) {
+            throw PluginIndexFetchError(pluginListUrl, "Invalid plugin index JSON", e)
+        }
     }
 
     override suspend fun downloadPluginBinary(pluginUrl: String): ByteArray {
-        val response = app.get(pluginUrl)
-        return response.body.bytes()
+        val response = try {
+            app.get(pluginUrl)
+        } catch (e: Exception) {
+            throw PluginDownloadError(pluginUrl, e)
+        }
+        if (!response.isSuccessful) {
+            throw PluginDownloadError(pluginUrl, RuntimeException("HTTP ${response.code}"))
+        }
+        return try {
+            response.body.bytes()
+        } catch (e: Exception) {
+            throw PluginDownloadError(pluginUrl, e)
+        }
     }
 }

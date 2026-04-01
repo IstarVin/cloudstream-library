@@ -2,6 +2,7 @@ package com.istarvin.cloudstream.pluginmanager.storage
 
 import com.istarvin.cloudstream.pluginmanager.contracts.RepositoryRecord
 import com.istarvin.cloudstream.pluginmanager.contracts.RepositoryStore
+import com.istarvin.cloudstream.pluginmanager.contracts.StorageError
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -18,10 +19,12 @@ class JsonRepositoryStore(
 
     init {
         if (Files.exists(file)) {
-            runCatching {
+            try {
                 val text = Files.readString(file)
                 val records: List<RepositoryRecord> = json.decodeFromString(text)
                 records.forEach { byUrl[it.url] = it }
+            } catch (e: Exception) {
+                throw StorageError("load repositories from ${file.fileName}", e)
             }
         }
     }

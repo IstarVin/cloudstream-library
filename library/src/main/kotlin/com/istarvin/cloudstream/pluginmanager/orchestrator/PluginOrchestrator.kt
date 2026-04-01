@@ -8,6 +8,8 @@ import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.extractorApis
 import java.nio.file.Path
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
 import kotlin.io.path.name
@@ -26,12 +28,17 @@ class PluginOrchestrator(
     private val pluginRuntimeStore: PluginRuntimeStore,
     private val classLoaderStore: ClassLoaderStore = InMemoryClassLoaderStore()
 ) {
+    private val logger = Logger.getLogger(PluginOrchestrator::class.java.name)
 
     // ── Repository Management ──
 
-    suspend fun addRepository(input: String, customName: String? = null): RepositoryRecord? {
-        val resolved = repositoryUrlResolver.resolve(input) ?: return null
-        val manifest = repositoryGateway.fetchRepositoryManifest(resolved) ?: return null
+    /**
+     * @throws UrlResolutionError if the URL is invalid
+     * @throws ManifestFetchError if the manifest cannot be fetched
+     */
+    suspend fun addRepository(input: String, customName: String? = null): RepositoryRecord {
+        val resolved = repositoryUrlResolver.resolve(input)
+        val manifest = repositoryGateway.fetchRepositoryManifest(resolved)
 
         val record = RepositoryRecord(name = customName?.takeIf { it.isNotBlank() } ?: manifest.name,
             url = resolved,
@@ -63,8 +70,12 @@ class PluginOrchestrator(
         return totalEntries
     }
 
+    /**
+     * @throws ManifestFetchError if the manifest cannot be fetched
+     * @throws PluginIndexFetchError if a plugin list cannot be fetched
+     */
     suspend fun refreshRepositoryCatalog(repositoryUrl: String): List<PluginIndexEntry> {
-        val manifest = repositoryGateway.fetchRepositoryManifest(repositoryUrl) ?: return emptyList()
+        val manifest = repositoryGateway.fetchRepositoryManifest(repositoryUrl)
         val merged = mutableListOf<PluginIndexEntry>()
 
         manifest.pluginLists.forEach { pluginListUrl ->
@@ -96,8 +107,12 @@ class PluginOrchestrator(
                 val latest = latestByInternalName[installed.internalName] ?: return@forEach
                 if (latest.version == installed.version) return@forEach
 
-                runCatching {
+                try {
                     updateInstalledPluginFromCatalog(installed, latest)
+                } catch (e: PluginManagerException) {
+                    logger.log(Level.WARNING, "Auto-update failed for '${installed.internalName}': ${e.message}")
+                } catch (e: Exception) {
+                    logger.log(Level.WARNING, "Auto-update failed for '${installed.internalName}': ${e.message}", e)
                 }
             }
     }
@@ -145,7 +160,12 @@ class PluginOrchestrator(
             repositoryUrl, internalName
         )
 
-        val binary = repositoryGateway.downloadPluginBinary(entry.url)
+        val binary = try {
+            repositoryGateway.downloadPluginBinary(entry.url)
+        } catch (e: PluginDownloadError) {
+            return InstallResult.Error(e)
+        }
+
         val trusted = pluginSecurityPolicy.verify(entry, binary)
         if (!trusted) {
             return InstallResult.Rejected("Plugin security policy rejected download")
@@ -166,7 +186,15 @@ class PluginOrchestrator(
         installedPluginStore.upsert(installed)
 
         val canLoad = loadAfterInstall && RemotePluginStatus.fromCode(entry.status) != RemotePluginStatus.DOWN
-        val loaded = if (canLoad) loadPlugin(installed) else false
+        val loaded = if (canLoad) {
+            try {
+                loadPlugin(installed)
+                true
+            } catch (e: PluginManagerException) {
+                logger.log(Level.WARNING, "Plugin '${internalName}' installed but failed to load: ${e.message}")
+                false
+            }
+        } else false
 
         return InstallResult.Success(installed, loaded)
     }
@@ -184,7 +212,13 @@ class PluginOrchestrator(
     suspend fun startupLoadInstalledPlugins() {
         installedPluginStore.list().forEach { installed ->
             if (installed.enabled && pluginBinaryStore.exists(installed.resolvedPath())) {
-                loadPlugin(installed)
+                try {
+                    loadPlugin(installed)
+                } catch (e: PluginManagerException) {
+                    logger.log(Level.WARNING, "Startup load failed for '${installed.internalName}': ${e.message}")
+                } catch (e: Exception) {
+                    logger.log(Level.WARNING, "Startup load failed for '${installed.internalName}': ${e.message}", e)
+                }
             }
         }
     }
@@ -215,27 +249,39 @@ class PluginOrchestrator(
         return installedPluginStore.list()
     }
 
-    suspend fun loadPlugin(filePath: String): Boolean {
-        val installed = installedPluginStore.findByPath(filePath) ?: return false
-        return loadPlugin(installed)
+    /**
+     * @throws PluginNotInstalledError if no installed record found for the path
+     * @throws ManifestReadError if the plugin manifest is unreadable
+     * @throws PluginLoadError if the plugin class cannot be loaded
+     */
+    suspend fun loadPlugin(filePath: String) {
+        val installed = installedPluginStore.findByPath(filePath)
+            ?: throw PluginNotInstalledError(filePath)
+        loadPlugin(installed)
     }
 
-    private suspend fun loadPlugin(installed: InstalledPlugin): Boolean {
-        val manifest = pluginManifestReader.readManifest(installed.resolvedPath()) ?: return false
+    /**
+     * @throws ManifestReadError if the plugin manifest is unreadable
+     * @throws PluginLoadError if the plugin class cannot be loaded or initialized
+     */
+    private suspend fun loadPlugin(installed: InstalledPlugin) {
+        val manifest = pluginManifestReader.readManifest(installed.resolvedPath())
 
         val (instance, classLoader) = pluginClassFactory.create(installed.resolvedPath(), manifest.pluginClassName)
-        if (instance == null || classLoader == null) return false
 
         instance.filename = installed.filePath
 
         // Unload any previous version first
         unloadPlugin(installed.filePath)
 
-        val load = instance.javaClass.getMethod("load", Context::class.java)
-        load.invoke(instance, MockAndroidContext())
+        try {
+            val load = instance.javaClass.getMethod("load", Context::class.java)
+            load.invoke(instance, MockAndroidContext())
+        } catch (e: Exception) {
+            throw PluginLoadError(installed.resolvedPath(), "Plugin load() method failed", e)
+        }
 
         pluginRuntimeStore.put(installed.resolvedPath(), instance)
         classLoaderStore.put(installed.resolvedPath(), classLoader)
-        return true
     }
 }

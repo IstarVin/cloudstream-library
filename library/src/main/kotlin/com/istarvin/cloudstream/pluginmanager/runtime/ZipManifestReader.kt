@@ -1,5 +1,6 @@
 package com.istarvin.cloudstream.pluginmanager.runtime
 
+import com.istarvin.cloudstream.pluginmanager.contracts.ManifestReadError
 import com.istarvin.cloudstream.pluginmanager.contracts.PluginArchiveManifest
 import com.istarvin.cloudstream.pluginmanager.contracts.PluginManifestReader
 import kotlinx.serialization.json.Json
@@ -9,16 +10,21 @@ import java.util.zip.ZipFile
 class ZipManifestReader(
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) : PluginManifestReader {
-    override suspend fun readManifest(pluginFile: Path): PluginArchiveManifest? {
+    override suspend fun readManifest(pluginFile: Path): PluginArchiveManifest {
         val file = pluginFile.toFile()
-        if (!file.exists()) return null
+        if (!file.exists()) throw ManifestReadError(pluginFile, "Plugin file does not exist")
 
-        return runCatching {
+        return try {
             ZipFile(file).use { zip ->
-                val manifestEntry = zip.getEntry("manifest.json") ?: return null
+                val manifestEntry = zip.getEntry("manifest.json")
+                    ?: throw ManifestReadError(pluginFile, "No manifest.json found in archive")
                 val text = zip.getInputStream(manifestEntry).bufferedReader().use { it.readText() }
                 json.decodeFromString<PluginArchiveManifest>(text)
             }
-        }.getOrNull()
+        } catch (e: ManifestReadError) {
+            throw e
+        } catch (e: Exception) {
+            throw ManifestReadError(pluginFile, "Failed to parse manifest.json", e)
+        }
     }
 }

@@ -80,6 +80,7 @@ sealed class InstallResult {
     data class Success(val plugin: InstalledPlugin, val loaded: Boolean) : InstallResult()
     data class NotFound(val repositoryUrl: String, val internalName: String) : InstallResult()
     data class Rejected(val reason: String) : InstallResult()
+    data class Error(val error: PluginManagerException) : InstallResult()
 }
 
 object PluginPathing {

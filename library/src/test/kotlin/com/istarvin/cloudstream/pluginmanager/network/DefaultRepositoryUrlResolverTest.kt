@@ -1,25 +1,26 @@
 package com.istarvin.cloudstream.pluginmanager.network
 
+import com.istarvin.cloudstream.pluginmanager.contracts.UrlResolutionError
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
 
 class DefaultRepositoryUrlResolverTest {
 
     private val resolver = DefaultRepositoryUrlResolver()
 
     @Test
-    fun `returns null for blank input`() = runTest {
-        assertNull(resolver.resolve(""))
-        assertNull(resolver.resolve("   "))
+    fun `throws UrlResolutionError for blank input`() = runTest {
+        assertFailsWith<UrlResolutionError> { resolver.resolve("") }
+        assertFailsWith<UrlResolutionError> { resolver.resolve("   ") }
     }
 
     @Test
-    fun `returns null for non-http input`() = runTest {
-        assertNull(resolver.resolve("ftp://example.com"))
-        assertNull(resolver.resolve("not-a-url"))
-        assertNull(resolver.resolve("file:///tmp/foo"))
+    fun `throws UrlResolutionError for non-http input`() = runTest {
+        assertFailsWith<UrlResolutionError> { resolver.resolve("ftp://example.com") }
+        assertFailsWith<UrlResolutionError> { resolver.resolve("not-a-url") }
+        assertFailsWith<UrlResolutionError> { resolver.resolve("file:///tmp/foo") }
     }
 
     @Test

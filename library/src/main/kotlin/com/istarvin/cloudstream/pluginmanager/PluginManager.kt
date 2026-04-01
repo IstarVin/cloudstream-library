@@ -77,8 +77,11 @@ class PluginManager(config: PluginManagerConfig) {
 
     // ── Repository Management ──
 
-    /** Add a repository by URL. Fetches its manifest and warms the plugin catalog cache. */
-    suspend fun addRepository(url: String, customName: String? = null): RepositoryRecord? {
+    /** Add a repository by URL. Fetches its manifest and warms the plugin catalog cache.
+     * @throws UrlResolutionError if the URL is invalid
+     * @throws ManifestFetchError if the manifest cannot be fetched
+     */
+    suspend fun addRepository(url: String, customName: String? = null): RepositoryRecord {
         return orchestrator.addRepository(url, customName)
     }
 
@@ -140,8 +143,12 @@ class PluginManager(config: PluginManagerConfig) {
         orchestrator.startupLoadInstalledPlugins()
     }
 
-    /** Load the installed plugin by the file path. */
-    suspend fun loadPlugin(filePath: String): Boolean = orchestrator.loadPlugin(filePath)
+    /** Load the installed plugin by the file path.
+     * @throws PluginNotInstalledError if no installed plugin found at the path
+     * @throws ManifestReadError if the plugin manifest is unreadable
+     * @throws PluginLoadError if the plugin class cannot be loaded
+     */
+    suspend fun loadPlugin(filePath: String) = orchestrator.loadPlugin(filePath)
 
 
     /** Unload a single plugin by file path. Cleans up its registered providers/extractors. */

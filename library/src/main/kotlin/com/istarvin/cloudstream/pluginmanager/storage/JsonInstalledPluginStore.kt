@@ -2,6 +2,7 @@ package com.istarvin.cloudstream.pluginmanager.storage
 
 import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
 import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPluginStore
+import com.istarvin.cloudstream.pluginmanager.contracts.StorageError
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -18,10 +19,12 @@ class JsonInstalledPluginStore(
 
     init {
         if (Files.exists(file)) {
-            runCatching {
+            try {
                 val text = Files.readString(file)
                 val records: List<InstalledPlugin> = json.decodeFromString(text)
                 records.forEach { byPath[it.filePath] = it }
+            } catch (e: Exception) {
+                throw StorageError("load installed plugins from ${file.fileName}", e)
             }
         }
     }

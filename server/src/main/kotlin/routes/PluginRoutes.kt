@@ -75,6 +75,15 @@ fun Route.pluginRoutes() {
                         )
                     )
                 }
+
+                is InstallResult.Error -> {
+                    call.respond(
+                        HttpStatusCode.BadGateway, InstallResultResponse(
+                            "error",
+                            reason = result.error.message
+                        )
+                    )
+                }
             }
         }
 
@@ -137,25 +146,14 @@ fun Route.pluginRoutes() {
                 )
                 return@post
             }
-            val loaded = pluginManager.loadPlugin(filePath)
-            if (loaded) {
-                call.respond(
-                    HttpStatusCode.OK,
-                    MessageResponse(
-                        message = "Plugin loaded successfully",
-                        detail = "The plugin at '$filePath' has been loaded and its providers are now available."
-                    )
+            pluginManager.loadPlugin(filePath)
+            call.respond(
+                HttpStatusCode.OK,
+                MessageResponse(
+                    message = "Plugin loaded successfully",
+                    detail = "The plugin at '$filePath' has been loaded and its providers are now available."
                 )
-            } else {
-                call.respond(
-                    HttpStatusCode.UnprocessableEntity,
-                    ErrorResponse(
-                        error = "Plugin load failed",
-                        detail = "The plugin at '$filePath' could not be loaded. The file may be missing, corrupted, or incompatible with the current runtime.",
-                        path = "/api/plugins/load"
-                    )
-                )
-            }
+            )
         }
 
         delete("/loaded") {

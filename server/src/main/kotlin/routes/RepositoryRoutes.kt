@@ -30,19 +30,7 @@ fun Route.repositoryRoutes() {
                 return@post
             }
             val record = pluginManager.addRepository(req.url, req.name)
-            if (record != null) {
-                call.respond(HttpStatusCode.Created, record)
-            } else {
-                call.respond(
-                    HttpStatusCode.BadGateway,
-                    ErrorResponse(
-                        error = "Failed to fetch repository manifest",
-                        detail = "Could not retrieve the plugin manifest from '${req.url}'. " +
-                                "Verify the URL is correct, the repository is reachable, and it contains a valid manifest file.",
-                        path = "/api/repositories"
-                    )
-                )
-            }
+            call.respond(HttpStatusCode.Created, record)
         }
 
         delete {

@@ -3,6 +3,7 @@ package com.istarvin.cloudstream.pluginmanager.runtime
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.istarvin.cloudstream.pluginmanager.contracts.ManifestReadError
 import com.istarvin.cloudstream.pluginmanager.contracts.PluginArchiveManifest
 import org.junit.Before
 import org.junit.Rule
@@ -13,6 +14,7 @@ import java.nio.file.Path
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -52,22 +54,22 @@ class ZipManifestReaderTest {
     }
 
     @Test
-    fun `returns null when manifest entry is missing`() = runTest {
+    fun `throws ManifestReadError when manifest entry is missing`() = runTest {
         val zipPath = createZip(mapOf("classes.dex" to "binary-data"))
-        assertNull(reader.readManifest(zipPath))
+        assertFailsWith<ManifestReadError> { reader.readManifest(zipPath) }
     }
 
     @Test
-    fun `returns null when file does not exist`() = runTest {
+    fun `throws ManifestReadError when file does not exist`() = runTest {
         val fakePath = tmpDir.root.toPath().resolve("nonexistent.cs3")
-        assertNull(reader.readManifest(fakePath))
+        assertFailsWith<ManifestReadError> { reader.readManifest(fakePath) }
     }
 
     @Test
-    fun `returns null for corrupt zip`() = runTest {
+    fun `throws ManifestReadError for corrupt zip`() = runTest {
         val file = tmpDir.newFile("corrupt.cs3")
         file.writeText("this is not a zip file")
-        assertNull(reader.readManifest(file.toPath()))
+        assertFailsWith<ManifestReadError> { reader.readManifest(file.toPath()) }
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.istarvin.cloudstream.pluginmanager.storage
 
 import com.istarvin.cloudstream.pluginmanager.contracts.InstallSource
 import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
+import com.istarvin.cloudstream.pluginmanager.contracts.StorageError
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Rule
@@ -9,6 +10,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -92,16 +94,16 @@ class JsonInstalledPluginStoreTest {
     }
 
     @Test
-    fun `tolerates empty file`() = runTest {
+    fun `throws StorageError for empty file`() = runTest {
         file.toFile().parentFile.mkdirs()
         file.toFile().writeText("")
-        assertTrue(store().list().isEmpty())
+        assertFailsWith<StorageError> { store() }
     }
 
     @Test
-    fun `tolerates malformed JSON`() = runTest {
+    fun `throws StorageError for malformed JSON`() = runTest {
         file.toFile().parentFile.mkdirs()
         file.toFile().writeText("{bad json")
-        assertTrue(store().list().isEmpty())
+        assertFailsWith<StorageError> { store() }
     }
 }

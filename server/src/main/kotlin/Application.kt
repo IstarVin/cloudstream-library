@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.module.kotlin.kotlinModule
 import com.istarvin.cloudstream.pluginmanager.PluginManager
 import com.istarvin.cloudstream.pluginmanager.PluginManagerConfig
+import com.istarvin.cloudstream.pluginmanager.contracts.*
 import com.istarvin.models.ErrorResponse
 import com.istarvin.routes.pluginRoutes
 import com.istarvin.routes.providerRoutes
@@ -49,6 +50,29 @@ fun Application.module() {
     }
 
     install(StatusPages) {
+        exception<PluginManagerException> { call, cause ->
+            val (status, error) = when (cause) {
+                is UrlResolutionError -> HttpStatusCode.BadRequest to "Invalid URL"
+                is NetworkError -> HttpStatusCode.BadGateway to "Network error"
+                is ManifestFetchError -> HttpStatusCode.BadGateway to "Failed to fetch repository manifest"
+                is PluginIndexFetchError -> HttpStatusCode.BadGateway to "Failed to fetch plugin index"
+                is PluginDownloadError -> HttpStatusCode.BadGateway to "Failed to download plugin"
+                is SecurityRejectedError -> HttpStatusCode.Forbidden to "Security policy rejected"
+                is PluginNotFoundError -> HttpStatusCode.NotFound to "Plugin not found"
+                is ManifestReadError -> HttpStatusCode.UnprocessableEntity to "Invalid plugin manifest"
+                is PluginLoadError -> HttpStatusCode.UnprocessableEntity to "Plugin load failed"
+                is StorageError -> HttpStatusCode.InternalServerError to "Storage error"
+                is PluginNotInstalledError -> HttpStatusCode.NotFound to "Plugin not installed"
+            }
+            call.respond(
+                status,
+                ErrorResponse(
+                    error = error,
+                    detail = cause.message,
+                    path = call.request.path()
+                )
+            )
+        }
         exception<io.ktor.server.plugins.ContentTransformationException> { call, cause ->
             call.respond(
                 HttpStatusCode.BadRequest,

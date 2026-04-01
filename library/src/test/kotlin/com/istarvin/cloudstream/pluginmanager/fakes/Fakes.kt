@@ -9,10 +9,20 @@ import java.util.concurrent.ConcurrentHashMap
 // ── Repository Layer Fakes ──
 
 class FakeRepositoryUrlResolver(
-    private val mapping: MutableMap<String, String?> = mutableMapOf()
+    private val mapping: MutableMap<String, String> = mutableMapOf()
 ) : RepositoryUrlResolver {
-    fun willResolve(input: String, output: String?) { mapping[input] = output }
-    override suspend fun resolve(input: String): String? = mapping[input]
+    private val failures: MutableSet<String> = mutableSetOf()
+
+    fun willResolve(input: String, output: String?) {
+        if (output != null) mapping[input] = output else failures.add(input)
+    }
+
+    override suspend fun resolve(input: String): String {
+        if (input in failures || input !in mapping) {
+            throw UrlResolutionError(input, "No resolution configured for '$input'")
+        }
+        return mapping[input]!!
+    }
 }
 
 class FakeRepositoryGateway : RepositoryGateway {
@@ -24,14 +34,14 @@ class FakeRepositoryGateway : RepositoryGateway {
     fun setIndex(url: String, entries: List<PluginIndexEntry>) { indices[url] = entries }
     fun setBinary(url: String, bytes: ByteArray) { binaries[url] = bytes }
 
-    override suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest? =
-        manifests[repositoryUrl]
+    override suspend fun fetchRepositoryManifest(repositoryUrl: String): RepositoryManifest =
+        manifests[repositoryUrl] ?: throw ManifestFetchError(repositoryUrl, "No manifest staged")
 
     override suspend fun fetchPluginIndex(pluginListUrl: String): List<PluginIndexEntry> =
-        indices[pluginListUrl].orEmpty()
+        indices[pluginListUrl] ?: throw PluginIndexFetchError(pluginListUrl, "No index staged")
 
     override suspend fun downloadPluginBinary(pluginUrl: String): ByteArray =
-        binaries[pluginUrl] ?: error("No binary staged for $pluginUrl")
+        binaries[pluginUrl] ?: throw PluginDownloadError(pluginUrl, RuntimeException("No binary staged for $pluginUrl"))
 }
 
 class FakeRepositoryStore : RepositoryStore {
@@ -94,7 +104,8 @@ class FakePluginManifestReader : PluginManifestReader {
 
     fun setManifest(path: Path, manifest: PluginArchiveManifest?) { manifests[path] = manifest }
 
-    override suspend fun readManifest(pluginFile: Path): PluginArchiveManifest? = manifests[pluginFile]
+    override suspend fun readManifest(pluginFile: Path): PluginArchiveManifest =
+        manifests[pluginFile] ?: throw ManifestReadError(pluginFile, "No manifest staged")
 }
 
 class StubBasePlugin(val id: String = "stub") : BasePlugin() {
@@ -109,8 +120,11 @@ class FakePluginClassFactory : PluginClassFactory {
         plugins[path] = plugin to classLoader
     }
 
-    override suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin?, URLClassLoader?> =
-        plugins[pluginFile] ?: (null to null)
+    override suspend fun create(pluginFile: Path, pluginClassName: String): Pair<BasePlugin, URLClassLoader> {
+        val (plugin, classLoader) = plugins[pluginFile] ?: throw PluginLoadError(pluginFile, "No plugin staged")
+        if (plugin == null || classLoader == null) throw PluginLoadError(pluginFile, "Plugin or classloader is null")
+        return plugin to classLoader
+    }
 }
 
 class FakePluginRuntimeStore : PluginRuntimeStore {
