@@ -1,5 +1,6 @@
 package com.istarvin.models
 
+import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
 import com.lagradost.cloudstream3.MainPageData
 import com.lagradost.cloudstream3.TvType
 
@@ -50,4 +51,13 @@ data class RefreshResponse(
     val message: String,
     val repositoryUrl: String? = null,
     val pluginCount: Int
+)
+
+fun InstalledPlugin.toDto() = InstalledPluginDto(
+    internalName = internalName,
+    pluginUrl = pluginUrl,
+    repositoryUrl = repositoryUrl,
+    filePath = filePath,
+    version = version,
+    enabled = enabled
 )

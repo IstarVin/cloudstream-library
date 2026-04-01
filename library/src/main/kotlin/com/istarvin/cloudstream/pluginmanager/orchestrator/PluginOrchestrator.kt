@@ -151,6 +151,7 @@ class PluginOrchestrator(
         return repositoryStore.list().flatMap { pluginIndexStore.get(it.url) }
     }
 
+
     // ── Install / Uninstall ──
 
     suspend fun installPlugin(
@@ -247,6 +248,11 @@ class PluginOrchestrator(
 
     suspend fun listInstalledPlugins(): List<InstalledPlugin> {
         return installedPluginStore.list()
+    }
+
+    suspend fun listLoadedPlugins(): List<InstalledPlugin> {
+        val loadedPlugins = pluginRuntimeStore.entries().mapNotNull { it.value.filename }
+        return listInstalledPlugins().filter { it.filePath in loadedPlugins }
     }
 
     /**

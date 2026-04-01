@@ -57,7 +57,10 @@ class PluginIndexFetchError(
 class PluginDownloadError(
     val url: String,
     override val cause: Throwable? = null
-) : PluginManagerException("Failed to download plugin binary from '$url': ${cause?.message ?: "unknown error"}", cause) {
+) : PluginManagerException(
+    "Failed to download plugin binary from '$url': ${cause?.message ?: "unknown error"}",
+    cause
+) {
     override val errorCode = "plugin_download_error"
 }
 

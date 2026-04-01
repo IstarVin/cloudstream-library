@@ -1,15 +1,16 @@
 package com.istarvin
 
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.module.kotlin.kotlinModule
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.istarvin.cloudstream.pluginmanager.PluginManager
 import com.istarvin.cloudstream.pluginmanager.PluginManagerConfig
 import com.istarvin.cloudstream.pluginmanager.contracts.*
-import com.istarvin.models.ErrorResponse
 import com.istarvin.routes.pluginRoutes
 import com.istarvin.routes.providerRoutes
 import com.istarvin.routes.repositoryRoutes
+import com.istarvin.services.DefaultPluginService
+import com.istarvin.services.PluginService
+import com.istarvin.support.JsonSupport
+import com.istarvin.support.respondError
 import io.ktor.http.*
 import io.ktor.serialization.jackson.*
 import io.ktor.server.application.*
@@ -18,22 +19,19 @@ import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.plugins.swagger.*
 import io.ktor.server.request.*
-import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
 import kotlinx.coroutines.launch
 import org.slf4j.event.Level
 import kotlin.io.path.Path
 
-lateinit var pluginManager: PluginManager
-    private set
 
-fun Application.module() {
-    val baseDir = environment.config.propertyOrNull("pluginManager.baseDir")?.getString() ?: "data"
-    pluginManager = PluginManager(PluginManagerConfig(Path(baseDir)))
-
+fun Application.module(
+    pluginService: PluginService = createPluginService(),
+    objectMapper: ObjectMapper = JsonSupport.objectMapper
+) {
     launch {
-        pluginManager.refreshCatalogs()
+        pluginService.refreshCatalogs()
     }
 
     install(CallLogging) {
@@ -42,11 +40,7 @@ fun Application.module() {
     }
 
     install(ContentNegotiation) {
-        jackson {
-            registerModule(kotlinModule())
-            configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
-        }
+        register(ContentType.Application.Json, JacksonConverter(objectMapper))
     }
 
     install(StatusPages) {
@@ -64,44 +58,20 @@ fun Application.module() {
                 is StorageError -> HttpStatusCode.InternalServerError to "Storage error"
                 is PluginNotInstalledError -> HttpStatusCode.NotFound to "Plugin not installed"
             }
-            call.respond(
-                status,
-                ErrorResponse(
-                    error = error,
-                    detail = cause.message,
-                    path = call.request.path()
-                )
-            )
+            call.respondError(status, error, cause.message)
         }
         exception<io.ktor.server.plugins.ContentTransformationException> { call, cause ->
-            call.respond(
-                HttpStatusCode.BadRequest,
-                ErrorResponse(
-                    error = "Invalid request body",
-                    detail = cause.message,
-                    path = call.request.path()
-                )
-            )
+            call.respondError(HttpStatusCode.BadRequest, "Invalid request body", cause.message)
         }
         exception<IllegalArgumentException> { call, cause ->
-            call.respond(
-                HttpStatusCode.BadRequest,
-                ErrorResponse(
-                    error = "Invalid argument",
-                    detail = cause.message,
-                    path = call.request.path()
-                )
-            )
+            call.respondError(HttpStatusCode.BadRequest, "Invalid argument", cause.message)
         }
         exception<Exception> { call, cause ->
             call.application.log.error("Unhandled exception on ${call.request.path()}", cause)
-            call.respond(
+            call.respondError(
                 HttpStatusCode.InternalServerError,
-                ErrorResponse(
-                    error = "Internal server error",
-                    detail = "An unexpected error occurred while processing your request. Please try again later.",
-                    path = call.request.path()
-                )
+                "Internal server error",
+                "An unexpected error occurred while processing your request. Please try again later."
             )
         }
     }
@@ -111,13 +81,14 @@ fun Application.module() {
     routing {
         swaggerUI(path = "openapi", swaggerFile = "openapi/documentation.yaml")
 
-        repositoryRoutes()
-        pluginRoutes()
-        providerRoutes(
-            objectMapper = JacksonConverter::class.java.let {
-                com.fasterxml.jackson.databind.json.JsonMapper.builder().addModule(kotlinModule())
-                    .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-                    .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false).build()
-            })
+        repositoryRoutes(pluginService)
+        pluginRoutes(pluginService)
+        providerRoutes(pluginService, objectMapper)
     }
+}
+
+private fun Application.createPluginService(): PluginService {
+    val baseDir = environment.config.propertyOrNull("pluginManager.baseDir")?.getString() ?: "data"
+    val pluginManager = PluginManager(PluginManagerConfig(Path(baseDir)))
+    return DefaultPluginService(pluginManager)
 }

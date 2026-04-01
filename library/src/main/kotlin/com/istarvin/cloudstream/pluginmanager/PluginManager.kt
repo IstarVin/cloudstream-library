@@ -3,17 +3,8 @@
 package com.istarvin.cloudstream.pluginmanager
 
 import com.istarvin.cloudstream.pluginmanager.contracts.*
-import com.istarvin.cloudstream.pluginmanager.network.DefaultRepositoryGateway
-import com.istarvin.cloudstream.pluginmanager.network.DefaultRepositoryUrlResolver
+import com.istarvin.cloudstream.pluginmanager.internal.PluginManagerComposition
 import com.istarvin.cloudstream.pluginmanager.orchestrator.PluginOrchestrator
-import com.istarvin.cloudstream.pluginmanager.runtime.Dex2JarPluginFactory
-import com.istarvin.cloudstream.pluginmanager.runtime.InMemoryClassLoaderStore
-import com.istarvin.cloudstream.pluginmanager.runtime.InMemoryPluginRuntimeStore
-import com.istarvin.cloudstream.pluginmanager.runtime.ZipManifestReader
-import com.istarvin.cloudstream.pluginmanager.storage.FileSystemPluginBinaryStore
-import com.istarvin.cloudstream.pluginmanager.storage.InMemoryPluginIndexStore
-import com.istarvin.cloudstream.pluginmanager.storage.JsonInstalledPluginStore
-import com.istarvin.cloudstream.pluginmanager.storage.JsonRepositoryStore
 import com.lagradost.cloudstream3.*
 import java.nio.file.Path
 
@@ -44,36 +35,7 @@ data class PluginManagerConfig(
  */
 class PluginManager(config: PluginManagerConfig) {
 
-    private val orchestrator: PluginOrchestrator
-
-    init {
-        val baseDir = config.baseDir
-
-        val repositoryStore = JsonRepositoryStore(baseDir.resolve("repositories.json"))
-        val installedPluginStore = JsonInstalledPluginStore(baseDir.resolve("installed.json"))
-        val pluginIndexStore = InMemoryPluginIndexStore()
-        val pluginBinaryStore = FileSystemPluginBinaryStore(baseDir.resolve("plugins"))
-        val pluginRuntimeStore = InMemoryPluginRuntimeStore()
-        val classLoaderStore = InMemoryClassLoaderStore()
-
-        val securityPolicy = object : PluginSecurityPolicy {
-            override suspend fun verify(entry: PluginIndexEntry, binary: ByteArray): Boolean = true
-        }
-
-        orchestrator = PluginOrchestrator(
-            repositoryUrlResolver = DefaultRepositoryUrlResolver(),
-            repositoryGateway = DefaultRepositoryGateway(),
-            repositoryStore = repositoryStore,
-            pluginIndexStore = pluginIndexStore,
-            installedPluginStore = installedPluginStore,
-            pluginBinaryStore = pluginBinaryStore,
-            pluginSecurityPolicy = securityPolicy,
-            pluginManifestReader = ZipManifestReader(),
-            pluginClassFactory = Dex2JarPluginFactory(),
-            pluginRuntimeStore = pluginRuntimeStore,
-            classLoaderStore = classLoaderStore
-        )
-    }
+    private val orchestrator: PluginOrchestrator = PluginManagerComposition(config.baseDir).createOrchestrator()
 
     // ── Repository Management ──
 

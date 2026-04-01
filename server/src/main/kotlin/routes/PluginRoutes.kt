@@ -2,51 +2,39 @@ package com.istarvin.routes
 
 import com.istarvin.cloudstream.pluginmanager.contracts.InstallResult
 import com.istarvin.models.*
-import com.istarvin.pluginManager
+import com.istarvin.services.PluginService
+import com.istarvin.support.requireNonBlankFields
+import com.istarvin.support.requireQueryParameter
+import com.istarvin.support.respondError
 import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Route.pluginRoutes() {
+fun Route.pluginRoutes(pluginService: PluginService) {
     route("/api/plugins") {
         get("/available") {
             val repositoryUrl = call.queryParameters["repository"]
-            val plugins = if (repositoryUrl != null) {
-                pluginManager.listAvailablePlugins(repositoryUrl)
-            } else {
-                pluginManager.listAvailablePlugins()
-            }
+            val plugins = pluginService.listAvailablePlugins(repositoryUrl)
             call.respond(plugins)
         }
 
         get("/installed") {
-            call.respond(pluginManager.listInstalledPlugins())
+            call.respond(pluginService.listInstalledPlugins())
         }
 
         post("/install") {
             val req = call.receive<InstallPluginRequest>()
-            if (req.repositoryUrl.isBlank() || req.internalName.isBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required fields",
-                        detail = "Both 'repositoryUrl' and 'internalName' must be non-empty strings.",
-                        path = "/api/plugins/install"
-                    )
+            if (!requireNonBlankFields(
+                    "repositoryUrl" to req.repositoryUrl,
+                    "internalName" to req.internalName
                 )
+            ) {
                 return@post
             }
-            when (val result = pluginManager.installPlugin(req.repositoryUrl, req.internalName, req.loadAfterInstall)) {
+            when (val result = pluginService.installPlugin(req.repositoryUrl, req.internalName, req.loadAfterInstall)) {
                 is InstallResult.Success -> {
-                    val dto = InstalledPluginDto(
-                        internalName = result.plugin.internalName,
-                        pluginUrl = result.plugin.pluginUrl,
-                        repositoryUrl = result.plugin.repositoryUrl,
-                        filePath = result.plugin.filePath,
-                        version = result.plugin.version,
-                        enabled = result.plugin.enabled
-                    )
+                    val dto = result.plugin.toDto()
                     val loadedMsg = if (result.loaded) " and loaded into the runtime" else ""
                     call.respond(
                         HttpStatusCode.Created,
@@ -77,30 +65,20 @@ fun Route.pluginRoutes() {
                 }
 
                 is InstallResult.Error -> {
-                    call.respond(
-                        HttpStatusCode.BadGateway, InstallResultResponse(
-                            "error",
-                            reason = result.error.message
-                        )
-                    )
+                    call.respond(HttpStatusCode.BadGateway, InstallResultResponse("error", reason = result.error.message))
                 }
             }
         }
 
         delete("/installed") {
-            val filePath = call.queryParameters["filePath"]
-            if (filePath.isNullOrBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required query parameter",
-                        detail = "The 'filePath' query parameter is required to identify which plugin to uninstall.",
-                        path = "/api/plugins/installed"
-                    )
-                )
+            val filePath = requireQueryParameter(
+                name = "filePath",
+                detail = "The 'filePath' query parameter is required to identify which plugin to uninstall."
+            )
+            if (filePath == null) {
                 return@delete
             }
-            val removed = pluginManager.uninstallPlugin(filePath)
+            val removed = pluginService.uninstallPlugin(filePath)
             if (removed) {
                 call.respond(
                     HttpStatusCode.OK,
@@ -110,20 +88,17 @@ fun Route.pluginRoutes() {
                     )
                 )
             } else {
-                call.respond(
+                call.respondError(
                     HttpStatusCode.NotFound,
-                    ErrorResponse(
-                        error = "Plugin not found",
-                        detail = "No installed plugin was found at path '$filePath'. It may have already been uninstalled.",
-                        path = "/api/plugins/installed"
-                    )
+                    error = "Plugin not found",
+                    detail = "No installed plugin was found at path '$filePath'. It may have already been uninstalled."
                 )
             }
         }
 
         post("/load-all") {
-            pluginManager.loadAllPlugins()
-            val providers = pluginManager.listProviders().map { it.name }
+            pluginService.loadAllPlugins()
+            val providers = pluginService.listProviders().map { it.name }
             call.respond(
                 PluginLoadAllResponse(
                     message = "All installed plugins loaded successfully. ${providers.size} provider(s) are now available.",
@@ -134,19 +109,14 @@ fun Route.pluginRoutes() {
         }
 
         post("/load") {
-            val filePath = call.queryParameters["filePath"]
-            if (filePath.isNullOrBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required query parameter",
-                        detail = "The 'filePath' query parameter is required to identify which plugin to load.",
-                        path = "/api/plugins/load"
-                    )
-                )
+            val filePath = requireQueryParameter(
+                name = "filePath",
+                detail = "The 'filePath' query parameter is required to identify which plugin to load."
+            )
+            if (filePath == null) {
                 return@post
             }
-            pluginManager.loadPlugin(filePath)
+            pluginService.loadPlugin(filePath)
             call.respond(
                 HttpStatusCode.OK,
                 MessageResponse(
@@ -156,20 +126,19 @@ fun Route.pluginRoutes() {
             )
         }
 
+        get("/loaded") {
+            call.respond(HttpStatusCode.OK, "")
+        }
+
         delete("/loaded") {
-            val filePath = call.queryParameters["filePath"]
-            if (filePath.isNullOrBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required query parameter",
-                        detail = "The 'filePath' query parameter is required to identify which plugin to unload.",
-                        path = "/api/plugins/loaded"
-                    )
-                )
+            val filePath = requireQueryParameter(
+                name = "filePath",
+                detail = "The 'filePath' query parameter is required to identify which plugin to unload."
+            )
+            if (filePath == null) {
                 return@delete
             }
-            pluginManager.unloadPlugin(filePath)
+            pluginService.unloadPlugin(filePath)
             call.respond(
                 HttpStatusCode.OK,
                 MessageResponse(

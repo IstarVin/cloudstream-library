@@ -1,5 +1,12 @@
 package com.istarvin
 
+import com.istarvin.cloudstream.pluginmanager.contracts.InstallResult
+import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
+import com.istarvin.cloudstream.pluginmanager.contracts.InstallSource
+import com.istarvin.cloudstream.pluginmanager.contracts.PluginIndexEntry
+import com.istarvin.cloudstream.pluginmanager.contracts.RepositoryRecord
+import com.istarvin.services.PluginService
+import com.lagradost.cloudstream3.MainAPI
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -10,31 +17,32 @@ import kotlin.test.assertTrue
 
 class ApplicationTest {
 
-    @Test
-    fun testListRepositories() = testApplication {
+    private fun testWithService(
+        service: PluginService = FakePluginService(),
+        block: suspend ApplicationTestBuilder.() -> Unit
+    ) = testApplication {
         application {
-            module()
+            module(service)
         }
+        block()
+    }
+
+    @Test
+    fun testListRepositories() = testWithService {
         client.get("/api/repositories").apply {
             assertEquals(HttpStatusCode.OK, status)
         }
     }
 
     @Test
-    fun testListInstalledPlugins() = testApplication {
-        application {
-            module()
-        }
+    fun testListInstalledPlugins() = testWithService {
         client.get("/api/plugins/installed").apply {
             assertEquals(HttpStatusCode.OK, status)
         }
     }
 
     @Test
-    fun testListProviders() = testApplication {
-        application {
-            module()
-        }
+    fun testListProviders() = testWithService {
         client.get("/api/providers").apply {
             assertEquals(HttpStatusCode.OK, status)
             val body = bodyAsText()
@@ -43,15 +51,156 @@ class ApplicationTest {
     }
 
     @Test
-    fun testProviderNotFound() = testApplication {
-        application {
-            module()
-        }
+    fun testProviderNotFound() = testWithService {
         client.get("/api/providers/NonExistent").apply {
             assertEquals(HttpStatusCode.NotFound, status)
             val body = bodyAsText()
             assertTrue(body.contains("Provider not found"))
             assertTrue(body.contains("NonExistent"))
+        }
+    }
+
+    @Test
+    fun testAddRepositoryRejectsBlankUrl() = testWithService {
+        client.post("/api/repositories") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"url":"","name":"Repo"}""")
+        }.apply {
+            assertEquals(HttpStatusCode.BadRequest, status)
+            assertTrue(bodyAsText().contains("Missing required field"))
+            assertTrue(bodyAsText().contains("url"))
+        }
+    }
+
+    @Test
+    fun testInstallRejectsBlankFields() = testWithService {
+        client.post("/api/plugins/install") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"repositoryUrl":"","internalName":""}""")
+        }.apply {
+            assertEquals(HttpStatusCode.BadRequest, status)
+            assertTrue(bodyAsText().contains("Missing required fields"))
+            assertTrue(bodyAsText().contains("repositoryUrl"))
+            assertTrue(bodyAsText().contains("internalName"))
+        }
+    }
+
+    @Test
+    fun testUninstallRejectsMissingFilePath() = testWithService {
+        client.delete("/api/plugins/installed").apply {
+            assertEquals(HttpStatusCode.BadRequest, status)
+            assertTrue(bodyAsText().contains("filePath"))
+        }
+    }
+
+    @Test
+    fun testLoadRejectsMissingFilePath() = testWithService {
+        client.post("/api/plugins/load").apply {
+            assertEquals(HttpStatusCode.BadRequest, status)
+            assertTrue(bodyAsText().contains("filePath"))
+        }
+    }
+
+    @Test
+    fun testProviderSearchRejectsMissingQuery() = testWithService(
+        service = FakePluginService(providers = listOf(demoProvider()))
+    ) {
+        client.get("/api/providers/Demo/search").apply {
+            assertEquals(HttpStatusCode.BadRequest, status)
+            assertTrue(bodyAsText().contains("query"))
+        }
+    }
+
+    @Test
+    fun testRepositoryRefreshAllUsesServiceCounts() = testWithService(
+        service = FakePluginService(refreshCount = 7)
+    ) {
+        client.post("/api/repositories/refresh").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertTrue(bodyAsText().contains("7 plugin(s)"))
+        }
+    }
+
+    private class FakePluginService(
+        private val refreshCount: Int = 0,
+        private val repositories: List<RepositoryRecord> = emptyList(),
+        private val installedPlugins: List<InstalledPlugin> = emptyList(),
+        private val availablePlugins: List<PluginIndexEntry> = emptyList(),
+        private val providers: List<MainAPI> = emptyList()
+    ) : PluginService {
+        override suspend fun addRepository(url: String, customName: String?): RepositoryRecord {
+            return RepositoryRecord(name = customName ?: url, url = url)
+        }
+
+        override suspend fun removeRepository(url: String) {
+        }
+
+        override suspend fun listRepositories(): List<RepositoryRecord> {
+            return repositories
+        }
+
+        override suspend fun refreshCatalogs(): Int {
+            return refreshCount
+        }
+
+        override suspend fun refreshCatalog(repositoryUrl: String): List<PluginIndexEntry> {
+            return availablePlugins
+        }
+
+        override suspend fun listAvailablePlugins(repositoryUrl: String?): List<PluginIndexEntry> {
+            return availablePlugins
+        }
+
+        override suspend fun installPlugin(
+            repositoryUrl: String,
+            internalName: String,
+            loadAfterInstall: Boolean
+        ): InstallResult {
+            return InstallResult.Success(
+                plugin = InstalledPlugin(
+                    internalName = internalName,
+                    repositoryUrl = repositoryUrl,
+                    source = InstallSource.ONLINE,
+                    filePath = "/tmp/$internalName.cs3",
+                    version = 1,
+                    enabled = true
+                ),
+                loaded = loadAfterInstall
+            )
+        }
+
+        override suspend fun uninstallPlugin(filePath: String): Boolean {
+            return true
+        }
+
+        override suspend fun listInstalledPlugins(): List<InstalledPlugin> {
+            return installedPlugins
+        }
+
+        override suspend fun loadAllPlugins() {
+        }
+
+        override suspend fun loadPlugin(filePath: String) {
+        }
+
+        override fun unloadPlugin(filePath: String) {
+        }
+
+        override fun listProviders(): List<MainAPI> {
+            return providers
+        }
+
+        override fun getProvider(name: String): MainAPI? {
+            return providers.firstOrNull { it.name == name }
+        }
+    }
+
+    companion object {
+        private fun demoProvider() = object : MainAPI() {
+            init {
+                name = "Demo"
+                mainUrl = "https://example.com"
+            }
         }
     }
 }

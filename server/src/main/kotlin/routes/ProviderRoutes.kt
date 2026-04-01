@@ -6,7 +6,12 @@ import com.istarvin.models.ErrorResponse
 import com.istarvin.models.LoadContentRequest
 import com.istarvin.models.MessageResponse
 import com.istarvin.models.ProviderInfo
-import com.istarvin.pluginManager
+import com.istarvin.services.PluginService
+import com.istarvin.support.errorResponse
+import com.istarvin.support.requireNonBlankFields
+import com.istarvin.support.requirePathParameter
+import com.istarvin.support.requireQueryParameter
+import com.istarvin.support.respondError
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -26,30 +31,28 @@ sealed class SseEvent {
     data class Error(val json: String) : SseEvent()
 }
 
-fun Route.providerRoutes(objectMapper: ObjectMapper) {
+fun Route.providerRoutes(
+    pluginService: PluginService,
+    objectMapper: ObjectMapper
+) {
     route("/api/providers") {
         get {
-            val providers = pluginManager.listProviders().map { it.toInfo() }
+            val providers = pluginService.listProviders().map { it.toInfo() }
             call.respond(providers)
         }
 
         get("/{name}") {
-            val provider = findProvider() ?: return@get
+            val provider = findProvider(pluginService) ?: return@get
             call.respond(provider.toInfo())
         }
 
         get("/{name}/search") {
-            val provider = findProvider() ?: return@get
-            val query = call.queryParameters["query"]
-            if (query.isNullOrBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required query parameter",
-                        detail = "The 'query' parameter is required to perform a search.",
-                        path = "/api/providers/${provider.name}/search"
-                    )
-                )
+            val provider = findProvider(pluginService) ?: return@get
+            val query = requireQueryParameter(
+                name = "query",
+                detail = "The 'query' parameter is required to perform a search."
+            )
+            if (query == null) {
                 return@get
             }
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 1
@@ -69,24 +72,18 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
         }
 
         get("/{name}/main-pages") {
-            val provider = findProvider() ?: return@get
+            val provider = findProvider(pluginService) ?: return@get
             call.respond(provider.mainPage)
         }
 
         get("/{name}/get-main-page") {
-            val provider = findProvider() ?: return@get
+            val provider = findProvider(pluginService) ?: return@get
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 1
-            val name = call.queryParameters["name"]
-            if (name.isNullOrBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required query parameter",
-                        detail = "The 'name' query parameter is required to identify which main page section to fetch. " +
-                                "Use GET /api/providers/${provider.name}/main-pages to see available sections.",
-                        path = "/api/providers/${provider.name}/get-main-page"
-                    )
-                )
+            val name = requireQueryParameter(
+                name = "name",
+                detail = "The 'name' query parameter is required to identify which main page section to fetch. Use GET /api/providers/${provider.name}/main-pages to see available sections."
+            )
+            if (name == null) {
                 return@get
             }
 
@@ -122,17 +119,9 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
         }
 
         post("/{name}/load") {
-            val provider = findProvider() ?: return@post
+            val provider = findProvider(pluginService) ?: return@post
             val req = call.receive<LoadContentRequest>()
-            if (req.url.isBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Missing required field",
-                        detail = "The 'url' field must be a non-empty content URL to load.",
-                        path = "/api/providers/${provider.name}/load"
-                    )
-                )
+            if (!requireNonBlankFields("url" to req.url)) {
                 return@post
             }
             val result = provider.load(req.url)
@@ -153,14 +142,16 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
 
         sse("/{name}/load-links") {
             val name = call.parameters["name"]
-            val provider = name?.let { pluginManager.getProvider(it) }
+            val provider = name?.let { pluginService.getProvider(it) }
             if (provider == null) {
                 val errorPayload = objectMapper.writeValueAsString(
-                    ErrorResponse(
+                    call.errorResponse(
                         error = "Provider not found",
-                        detail = if (name.isNullOrBlank()) "Provider name is required in the URL path."
-                        else "No loaded provider named '$name' was found. Verify the provider name and ensure its plugin is loaded.",
-                        path = "/api/providers/$name/load-links"
+                        detail = if (name.isNullOrBlank()) {
+                            "Provider name is required in the URL path."
+                        } else {
+                            "No loaded provider named '$name' was found. Verify the provider name and ensure its plugin is loaded."
+                        }
                     )
                 )
                 send(ServerSentEvent(data = errorPayload, event = "error"))
@@ -171,10 +162,9 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
             val data = call.request.queryParameters["data"]
             if (data.isNullOrBlank()) {
                 val errorPayload = objectMapper.writeValueAsString(
-                    ErrorResponse(
+                    call.errorResponse(
                         error = "Missing required query parameter",
-                        detail = "The 'data' query parameter is required. It should contain the content data string obtained from a load response.",
-                        path = "/api/providers/$name/load-links"
+                        detail = "The 'data' query parameter is required. It should contain the content data string obtained from a load response."
                     )
                 )
                 send(ServerSentEvent(data = errorPayload, event = "error"))
@@ -203,10 +193,9 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
                     channel.trySend(SseEvent.Complete(success))
                 } catch (e: Exception) {
                     val errorPayload = objectMapper.writeValueAsString(
-                        ErrorResponse(
+                        call.errorResponse(
                             error = "Link extraction failed",
-                            detail = e.message ?: "An unknown error occurred while extracting links from provider '${name}'.",
-                            path = "/api/providers/$name/load-links"
+                            detail = e.message ?: "An unknown error occurred while extracting links from provider '${name}'."
                         )
                     )
                     channel.trySend(SseEvent.Error(errorPayload))
@@ -233,30 +222,18 @@ fun Route.providerRoutes(objectMapper: ObjectMapper) {
     }
 }
 
-private suspend fun RoutingContext.findProvider(): MainAPI? {
-    val name = call.pathParameters["name"]
-    if (name.isNullOrBlank()) {
-        call.respond(
-            HttpStatusCode.BadRequest,
-            ErrorResponse(
-                error = "Missing provider name",
-                detail = "A provider name is required in the URL path (e.g., /api/providers/{name}).",
-                path = call.request.path()
-            )
-        )
-        return null
-    }
-    val provider = pluginManager.getProvider(name)
+private suspend fun RoutingContext.findProvider(pluginService: PluginService): MainAPI? {
+    val name = requirePathParameter(
+        name = "name",
+        detail = "A provider name is required in the URL path (e.g., /api/providers/{name})."
+    ) ?: return null
+
+    val provider = pluginService.getProvider(name)
     if (provider == null) {
-        call.respond(
+        call.respondError(
             HttpStatusCode.NotFound,
-            ErrorResponse(
-                error = "Provider not found",
-                detail = "No loaded provider named '$name' was found. " +
-                        "Make sure the plugin providing it is installed and loaded. " +
-                        "Use GET /api/providers to see all available providers.",
-                path = call.request.path()
-            )
+            error = "Provider not found",
+            detail = "No loaded provider named '$name' was found. Make sure the plugin providing it is installed and loaded. Use GET /api/providers to see all available providers."
         )
         return null
     }
