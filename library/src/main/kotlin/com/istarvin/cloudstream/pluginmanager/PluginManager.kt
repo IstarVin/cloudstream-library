@@ -79,6 +79,16 @@ class PluginManager(config: PluginManagerConfig) {
         return orchestrator.listAvailablePlugins(repositoryUrl)
     }
 
+    /** List all available plugins enriched with installed/loaded status across all repositories. */
+    suspend fun listAvailablePluginsEnriched(): List<AvailablePlugin> {
+        return orchestrator.listAllAvailablePluginsEnriched()
+    }
+
+    /** List available plugins enriched with installed/loaded status for a specific repository. */
+    suspend fun listAvailablePluginsEnriched(repositoryUrl: String): List<AvailablePlugin> {
+        return orchestrator.listAvailablePluginsEnriched(repositoryUrl)
+    }
+
     // ── Plugin Installation ──
 
     /** Install a plugin from a repository. Optionally, load it immediately. */

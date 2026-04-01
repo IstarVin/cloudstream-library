@@ -1,6 +1,7 @@
 package com.istarvin.services
 
 import com.istarvin.cloudstream.pluginmanager.PluginManager
+import com.istarvin.cloudstream.pluginmanager.contracts.AvailablePlugin
 import com.istarvin.cloudstream.pluginmanager.contracts.InstallResult
 import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
 import com.istarvin.cloudstream.pluginmanager.contracts.PluginIndexEntry
@@ -13,7 +14,7 @@ interface PluginService {
     suspend fun listRepositories(): List<RepositoryRecord>
     suspend fun refreshCatalogs(): Int
     suspend fun refreshCatalog(repositoryUrl: String): List<PluginIndexEntry>
-    suspend fun listAvailablePlugins(repositoryUrl: String? = null): List<PluginIndexEntry>
+    suspend fun listAvailablePlugins(repositoryUrl: String? = null): List<AvailablePlugin>
     suspend fun installPlugin(
         repositoryUrl: String,
         internalName: String,
@@ -53,11 +54,11 @@ class DefaultPluginService(
         return pluginManager.refreshCatalog(repositoryUrl)
     }
 
-    override suspend fun listAvailablePlugins(repositoryUrl: String?): List<PluginIndexEntry> {
+    override suspend fun listAvailablePlugins(repositoryUrl: String?): List<AvailablePlugin> {
         return if (repositoryUrl.isNullOrBlank()) {
-            pluginManager.listAvailablePlugins()
+            pluginManager.listAvailablePluginsEnriched()
         } else {
-            pluginManager.listAvailablePlugins(repositoryUrl)
+            pluginManager.listAvailablePluginsEnriched(repositoryUrl)
         }
     }
 

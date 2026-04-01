@@ -1,5 +1,6 @@
 package com.istarvin
 
+import com.istarvin.cloudstream.pluginmanager.contracts.AvailablePlugin
 import com.istarvin.cloudstream.pluginmanager.contracts.InstallResult
 import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
 import com.istarvin.cloudstream.pluginmanager.contracts.InstallSource
@@ -121,11 +122,50 @@ class ApplicationTest {
         }
     }
 
+    @Test
+    fun testAvailablePluginsContainsInstalledAndLoadedFields() = testWithService(
+        service = FakePluginService(
+            availablePlugins = listOf(
+                AvailablePlugin(
+                    plugin = PluginIndexEntry(
+                        url = "https://cdn.example.com/A.cs3",
+                        status = 1, version = 1, apiVersion = 1,
+                        name = "PluginA", internalName = "PluginA",
+                        authors = listOf("Author"), repositoryUrl = "https://repo.example.com"
+                    ),
+                    installed = true,
+                    loaded = true
+                ),
+                AvailablePlugin(
+                    plugin = PluginIndexEntry(
+                        url = "https://cdn.example.com/B.cs3",
+                        status = 1, version = 2, apiVersion = 1,
+                        name = "PluginB", internalName = "PluginB",
+                        authors = listOf("Author"), repositoryUrl = "https://repo.example.com"
+                    ),
+                    installed = false,
+                    loaded = false
+                )
+            )
+        )
+    ) {
+        client.get("/api/plugins/available").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            val body = bodyAsText()
+            assertTrue(body.contains("\"installed\":true"))
+            assertTrue(body.contains("\"loaded\":true"))
+            assertTrue(body.contains("\"installed\":false"))
+            assertTrue(body.contains("\"loaded\":false"))
+            assertTrue(body.contains("PluginA"))
+            assertTrue(body.contains("PluginB"))
+        }
+    }
+
     private class FakePluginService(
         private val refreshCount: Int = 0,
         private val repositories: List<RepositoryRecord> = emptyList(),
         private val installedPlugins: List<InstalledPlugin> = emptyList(),
-        private val availablePlugins: List<PluginIndexEntry> = emptyList(),
+        private val availablePlugins: List<AvailablePlugin> = emptyList(),
         private val providers: List<MainAPI> = emptyList()
     ) : PluginService {
         override suspend fun addRepository(url: String, customName: String?): RepositoryRecord {
@@ -144,10 +184,10 @@ class ApplicationTest {
         }
 
         override suspend fun refreshCatalog(repositoryUrl: String): List<PluginIndexEntry> {
-            return availablePlugins
+            return availablePlugins.map { it.plugin }
         }
 
-        override suspend fun listAvailablePlugins(repositoryUrl: String?): List<PluginIndexEntry> {
+        override suspend fun listAvailablePlugins(repositoryUrl: String?): List<AvailablePlugin> {
             return availablePlugins
         }
 

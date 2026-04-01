@@ -153,6 +153,48 @@ class PluginOrchestrator(
         return repositoryStore.list().flatMap { pluginIndexStore.get(it.url) }
     }
 
+    suspend fun listAvailablePluginsEnriched(repositoryUrl: String): List<AvailablePlugin> {
+        return enrichEntries(mapOf(repositoryUrl to pluginIndexStore.get(repositoryUrl)))
+    }
+
+    suspend fun listAllAvailablePluginsEnriched(): List<AvailablePlugin> {
+        val repositoryUrls = repositoryStore.list()
+            .asSequence()
+            .map { it.url }
+            .distinct()
+            .toList()
+
+        val entriesByRepositoryUrl = repositoryUrls.associateWith { repositoryUrl ->
+            pluginIndexStore.get(repositoryUrl)
+        }
+
+        return enrichEntries(entriesByRepositoryUrl)
+    }
+
+    private suspend fun enrichEntries(entries: Map<String, List<PluginIndexEntry>>): List<AvailablePlugin> {
+        val installedByName = installedPluginStore.list().associateBy { it.internalName }
+
+        return buildList {
+            for ((repoUrl, pluginList) in entries) {
+                for (entry in pluginList) {
+                    val installed = installedByName.containsKey(entry.internalName)
+
+                    val path = pluginBinaryStore.pathFor(repoUrl, entry.internalName)
+
+                    val loaded = installed && pluginRuntimeStore.get(path) != null
+
+                    add(
+                        AvailablePlugin(
+                            plugin = entry,
+                            installed = installed,
+                            loaded = loaded
+                        )
+                    )
+                }
+            }
+        }
+    }
+
 
     // ── Install / Uninstall ──
 

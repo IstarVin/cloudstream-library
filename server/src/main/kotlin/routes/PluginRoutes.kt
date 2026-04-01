@@ -4,6 +4,7 @@ import com.istarvin.cloudstream.pluginmanager.contracts.InstallResult
 import com.istarvin.models.*
 import com.istarvin.services.PluginService
 import com.istarvin.support.requireNonBlankFields
+import com.istarvin.support.requirePathParameter
 import com.istarvin.support.requireQueryParameter
 import com.istarvin.support.respondError
 import io.ktor.http.*
@@ -13,10 +14,24 @@ import io.ktor.server.routing.*
 
 fun Route.pluginRoutes(pluginService: PluginService) {
     route("/api/plugins") {
+        get("/{internalName}") {
+            val internalName = requirePathParameter("internalName", "Internal name is needed")
+            val plugin = pluginService.listAvailablePlugins().firstOrNull { it.plugin.internalName == internalName }
+            if (plugin == null) {
+                call.respondError(
+                    HttpStatusCode.NotFound,
+                    error = "Plugin not found",
+                    detail = "No plugin with internal name '$internalName' was found. Make sure the plugin is installed and loaded."
+                )
+                return@get
+            }
+            call.respond(plugin.toDto())
+        }
+
         get("/available") {
             val repositoryUrl = call.queryParameters["repository"]
             val plugins = pluginService.listAvailablePlugins(repositoryUrl)
-            call.respond(plugins)
+            call.respond(plugins.map { it.toDto() })
         }
 
         get("/installed") {
@@ -69,7 +84,10 @@ fun Route.pluginRoutes(pluginService: PluginService) {
                 }
 
                 is InstallResult.Error -> {
-                    call.respond(HttpStatusCode.BadGateway, InstallResultResponse("error", reason = result.error.message))
+                    call.respond(
+                        HttpStatusCode.BadGateway,
+                        InstallResultResponse("error", reason = result.error.message)
+                    )
                 }
             }
         }

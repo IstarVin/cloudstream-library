@@ -486,6 +486,89 @@ class PluginOrchestratorTest {
         assertEquals(2, orchestrator.listAllAvailablePlugins().size)
     }
 
+    // ═══════════════════════════════════════════
+    // listAvailablePluginsEnriched
+    // ═══════════════════════════════════════════
+
+    @Test
+    fun `listAvailablePluginsEnriched marks not-installed not-loaded`() = runTest {
+        indexStore.put(repoUrl, listOf(pluginEntry("TestPlugin", repoUrl = repoUrl)))
+
+        val result = orchestrator.listAvailablePluginsEnriched(repoUrl)
+        assertEquals(1, result.size)
+        assertFalse(result[0].installed)
+        assertFalse(result[0].loaded)
+    }
+
+    @Test
+    fun `listAvailablePluginsEnriched marks installed but not loaded`() = runTest {
+        indexStore.put(repoUrl, listOf(pluginEntry("TestPlugin", repoUrl = repoUrl)))
+        val path = binaryStore.pathFor(repoUrl, "TestPlugin")
+        installedStore.upsert(
+            InstalledPlugin(
+                internalName = "TestPlugin",
+                repositoryUrl = repoUrl,
+                source = InstallSource.ONLINE,
+                filePath = path.toString(),
+                version = 1
+            )
+        )
+
+        val result = orchestrator.listAvailablePluginsEnriched(repoUrl)
+        assertEquals(1, result.size)
+        assertTrue(result[0].installed)
+        assertFalse(result[0].loaded)
+    }
+
+    @Test
+    fun `listAvailablePluginsEnriched marks installed and loaded`() = runTest {
+        indexStore.put(repoUrl, listOf(pluginEntry("TestPlugin", repoUrl = repoUrl)))
+        val path = binaryStore.pathFor(repoUrl, "TestPlugin")
+        installedStore.upsert(
+            InstalledPlugin(
+                internalName = "TestPlugin",
+                repositoryUrl = repoUrl,
+                source = InstallSource.ONLINE,
+                filePath = path.toString(),
+                version = 1
+            )
+        )
+        runtimeStore.put(path, StubBasePlugin("TestPlugin"))
+
+        val result = orchestrator.listAvailablePluginsEnriched(repoUrl)
+        assertEquals(1, result.size)
+        assertTrue(result[0].installed)
+        assertTrue(result[0].loaded)
+    }
+
+    @Test
+    fun `listAllAvailablePluginsEnriched aggregates across repos`() = runTest {
+        repoStore.upsert(RepositoryRecord("R1", "https://r1.com"))
+        repoStore.upsert(RepositoryRecord("R2", "https://r2.com"))
+        indexStore.put("https://r1.com", listOf(pluginEntry("A", repoUrl = "https://r1.com")))
+        indexStore.put("https://r2.com", listOf(pluginEntry("B", repoUrl = "https://r2.com")))
+
+        val path = binaryStore.pathFor("https://r1.com", "A")
+        installedStore.upsert(
+            InstalledPlugin(
+                internalName = "A",
+                repositoryUrl = "https://r1.com",
+                source = InstallSource.ONLINE,
+                filePath = path.toString(),
+                version = 1
+            )
+        )
+
+        val result = orchestrator.listAllAvailablePluginsEnriched()
+        assertEquals(2, result.size)
+        val pluginA = result.first { it.plugin.internalName == "A" }
+        val pluginB = result.first { it.plugin.internalName == "B" }
+        assertTrue(pluginA.installed)
+        assertFalse(pluginA.loaded)
+        assertFalse(pluginB.installed)
+        assertFalse(pluginB.loaded)
+    }
+
     @Test
     fun `refreshAllRepositoryCatalogs refreshes all repos`() = runTest {
         repoStore.upsert(RepositoryRecord("R1", "https://r1.com"))

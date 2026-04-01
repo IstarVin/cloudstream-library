@@ -77,6 +77,12 @@ data class PluginArchiveManifest(
     val requiresResources: Boolean = false
 )
 
+data class AvailablePlugin(
+    val plugin: PluginIndexEntry,
+    val installed: Boolean,
+    val loaded: Boolean
+)
+
 sealed class InstallResult {
     data class Success(val plugin: InstalledPlugin, val loaded: Boolean) : InstallResult()
     data class NotFound(val repositoryUrl: String, val internalName: String) : InstallResult()

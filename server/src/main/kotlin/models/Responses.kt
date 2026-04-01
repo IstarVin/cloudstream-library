@@ -1,5 +1,6 @@
 package com.istarvin.models
 
+import com.istarvin.cloudstream.pluginmanager.contracts.AvailablePlugin
 import com.istarvin.cloudstream.pluginmanager.contracts.InstalledPlugin
 import com.lagradost.cloudstream3.MainPageData
 import com.lagradost.cloudstream3.TvType
@@ -60,4 +61,40 @@ fun InstalledPlugin.toDto() = InstalledPluginDto(
     filePath = filePath,
     version = version,
     enabled = enabled
+)
+
+data class AvailablePluginDto(
+    val url: String,
+    val status: Int,
+    val version: Int,
+    val apiVersion: Int,
+    val name: String,
+    val internalName: String,
+    val authors: List<String>,
+    val description: String? = null,
+    val repositoryUrl: String? = null,
+    val tvTypes: List<String>? = null,
+    val language: String? = null,
+    val iconUrl: String? = null,
+    val fileSize: Long? = null,
+    val installed: Boolean,
+    val loaded: Boolean
+)
+
+fun AvailablePlugin.toDto() = AvailablePluginDto(
+    url = plugin.url,
+    status = plugin.status,
+    version = plugin.version,
+    apiVersion = plugin.apiVersion,
+    name = plugin.name,
+    internalName = plugin.internalName,
+    authors = plugin.authors,
+    description = plugin.description,
+    repositoryUrl = plugin.repositoryUrl,
+    tvTypes = plugin.tvTypes,
+    language = plugin.language,
+    iconUrl = plugin.iconUrl,
+    fileSize = plugin.fileSize,
+    installed = installed,
+    loaded = loaded
 )

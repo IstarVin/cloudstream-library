@@ -124,7 +124,29 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/PluginIndexEntry"
+                  $ref: "#/components/schemas/AvailablePluginDto"
+  /api/plugins/{internalName}:
+    get:
+      tags:
+        - Plugins
+      operationId: getAvailablePlugin
+      summary: Get available plugin
+      description: Returns a single available plugin catalog entry by its internal name.
+      parameters:
+        - $ref: "#/components/parameters/PluginInternalName"
+      responses:
+        "200":
+          description: Available plugin catalog entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailablePluginDto"
+        "404":
+          description: No available plugin found with the given internal name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/plugins/installed:
     get:
       tags:
@@ -518,6 +540,13 @@ components:
       schema:
         type: string
         format: uri
+    PluginInternalName:
+      name: internalName
+      in: path
+      required: true
+      description: Plugin internal name as returned by the available or installed plugins endpoints.
+      schema:
+        type: string
     RepositoryFilterQuery:
       name: repository
       in: query
@@ -716,6 +745,20 @@ components:
           type: integer
           format: int64
           nullable: true
+    AvailablePluginDto:
+      allOf:
+        - $ref: "#/components/schemas/PluginIndexEntry"
+        - type: object
+          required:
+            - installed
+            - loaded
+          properties:
+            installed:
+              type: boolean
+              description: Whether this plugin is currently installed on disk.
+            loaded:
+              type: boolean
+              description: Whether this plugin is currently loaded in the runtime.
     InstallSource:
       type: string
       enum:
