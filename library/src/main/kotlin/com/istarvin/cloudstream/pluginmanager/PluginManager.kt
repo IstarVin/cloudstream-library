@@ -98,6 +98,11 @@ class PluginManager(config: PluginManagerConfig) {
         return orchestrator.listInstalledPlugins()
     }
 
+    /** List all currently loaded plugins. */
+    suspend fun listLoadedPlugins(): List<InstalledPlugin> {
+        return orchestrator.listLoadedPlugins()
+    }
+
     // ── Plugin Loading ──
 
     /** Load all installed and enabled plugins on startup. */

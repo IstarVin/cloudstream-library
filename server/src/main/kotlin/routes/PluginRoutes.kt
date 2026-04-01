@@ -23,6 +23,10 @@ fun Route.pluginRoutes(pluginService: PluginService) {
             call.respond(pluginService.listInstalledPlugins())
         }
 
+        get("/loaded") {
+            call.respond(pluginService.listLoadedPlugins())
+        }
+
         post("/install") {
             val req = call.receive<InstallPluginRequest>()
             if (!requireNonBlankFields(

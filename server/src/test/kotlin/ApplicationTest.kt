@@ -177,6 +177,10 @@ class ApplicationTest {
             return installedPlugins
         }
 
+        override suspend fun listLoadedPlugins(): List<InstalledPlugin> {
+            return installedPlugins
+        }
+
         override suspend fun loadAllPlugins() {
         }
 

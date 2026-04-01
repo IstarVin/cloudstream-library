@@ -245,16 +245,16 @@ paths:
       tags:
         - Plugins
       operationId: listLoadedPlugins
-      summary: List loaded plugins
-      description: Placeholder endpoint currently returning an empty response body.
+      summary: List laoded plugins
       responses:
         "200":
-          description: Loaded plugins response placeholder.
+          description: Loaded plugins.
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
-              example: ""
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstalledPlugin"
     delete:
       tags:
         - Plugins

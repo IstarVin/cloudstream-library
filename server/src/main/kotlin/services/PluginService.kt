@@ -22,6 +22,7 @@ interface PluginService {
 
     suspend fun uninstallPlugin(filePath: String): Boolean
     suspend fun listInstalledPlugins(): List<InstalledPlugin>
+    suspend fun listLoadedPlugins(): List<InstalledPlugin>
     suspend fun loadAllPlugins()
     suspend fun loadPlugin(filePath: String)
     fun unloadPlugin(filePath: String)
@@ -74,6 +75,10 @@ class DefaultPluginService(
 
     override suspend fun listInstalledPlugins(): List<InstalledPlugin> {
         return pluginManager.listInstalledPlugins()
+    }
+
+    override suspend fun listLoadedPlugins(): List<InstalledPlugin> {
+        return pluginManager.listLoadedPlugins()
     }
 
     override suspend fun loadAllPlugins() {
