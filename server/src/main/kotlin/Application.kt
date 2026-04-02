@@ -21,15 +21,18 @@ import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.plugins.swagger.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
+import com.istarvin.services.LinksCacheStore
 import io.ktor.server.sse.*
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.minutes
 import org.slf4j.event.Level
 import kotlin.io.path.Path
 
 
 fun Application.module(
     pluginService: PluginService = createPluginService(),
-    objectMapper: ObjectMapper = JsonSupport.objectMapper
+    objectMapper: ObjectMapper = JsonSupport.objectMapper,
+    linksCacheStore: LinksCacheStore = LinksCacheStore(10.minutes)
 ) {
     launch {
         pluginService.refreshCatalogs()
@@ -98,7 +101,7 @@ fun Application.module(
 
         repositoryRoutes(pluginService)
         pluginRoutes(pluginService)
-        providerRoutes(pluginService, objectMapper)
+        providerRoutes(pluginService, objectMapper, linksCacheStore)
     }
 }
 

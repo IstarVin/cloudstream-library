@@ -6,6 +6,9 @@ import com.istarvin.models.ErrorResponse
 import com.istarvin.models.LoadContentRequest
 import com.istarvin.models.MessageResponse
 import com.istarvin.models.ProviderInfo
+import com.istarvin.services.LinksCacheKey
+import com.istarvin.services.LinksCacheStore
+import com.istarvin.services.CachedLinksResult
 import com.istarvin.services.PluginService
 import com.istarvin.support.errorResponse
 import com.istarvin.support.requireNonBlankFields
@@ -21,6 +24,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
 import io.ktor.sse.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
@@ -33,7 +37,8 @@ sealed class SseEvent {
 
 fun Route.providerRoutes(
     pluginService: PluginService,
-    objectMapper: ObjectMapper
+    objectMapper: ObjectMapper,
+    linksCacheStore: LinksCacheStore = LinksCacheStore(kotlin.time.Duration.parse("10m"))
 ) {
     route("/api/providers") {
         get {
@@ -173,24 +178,51 @@ fun Route.providerRoutes(
             }
 
             val isCasting = call.request.queryParameters["isCasting"]?.toBooleanStrictOrNull() ?: false
+            val refresh = call.request.queryParameters["refresh"]?.toBooleanStrictOrNull() ?: false
+
+            val cacheKey = LinksCacheKey(name, data, isCasting)
+
+            // Serve from cache if available and not refreshing
+            if (!refresh) {
+                val cached = linksCacheStore.get(cacheKey)
+                if (cached != null) {
+                    for (linkJson in cached.links) {
+                        send(ServerSentEvent(data = linkJson, event = "link"))
+                    }
+                    for (subtitleJson in cached.subtitles) {
+                        send(ServerSentEvent(data = subtitleJson, event = "subtitle"))
+                    }
+                    send(ServerSentEvent(data = """{"success":${cached.success}}""", event = "complete"))
+                    close()
+                    return@sse
+                }
+            }
 
             val channel = Channel<SseEvent>(Channel.BUFFERED)
 
-            launch {
+            val job = launch {
                 try {
+                    val collectedLinks = mutableListOf<String>()
+                    val collectedSubtitles = mutableListOf<String>()
+
                     val success = provider.loadLinks(
                         data = data,
                         isCasting = isCasting,
                         subtitleCallback = { subtitle: SubtitleFile ->
                             val json = objectMapper.writeValueAsString(subtitle)
+                            collectedSubtitles.add(json)
                             channel.trySend(SseEvent.Subtitle(json))
                         },
                         callback = { link: ExtractorLink ->
                             val json = objectMapper.writeValueAsString(link)
+                            collectedLinks.add(json)
                             channel.trySend(SseEvent.Link(json))
                         }
                     )
+                    linksCacheStore.put(cacheKey, CachedLinksResult(collectedLinks, collectedSubtitles, success))
                     channel.trySend(SseEvent.Complete(success))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val errorPayload = objectMapper.writeValueAsString(
                         call.errorResponse(
@@ -204,19 +236,22 @@ fun Route.providerRoutes(
                 }
             }
 
-            for (event in channel) {
-                when (event) {
-                    is SseEvent.Link -> send(ServerSentEvent(data = event.json, event = "link"))
-                    is SseEvent.Subtitle -> send(ServerSentEvent(data = event.json, event = "subtitle"))
-                    is SseEvent.Complete -> send(
-                        ServerSentEvent(
-                            data = """{"success":${event.success}}""",
-                            event = "complete"
+            try {
+                for (event in channel) {
+                    when (event) {
+                        is SseEvent.Link -> send(ServerSentEvent(data = event.json, event = "link"))
+                        is SseEvent.Subtitle -> send(ServerSentEvent(data = event.json, event = "subtitle"))
+                        is SseEvent.Complete -> send(
+                            ServerSentEvent(
+                                data = """{"success":${event.success}}""",
+                                event = "complete"
+                            )
                         )
-                    )
-
-                    is SseEvent.Error -> send(ServerSentEvent(data = event.json, event = "error"))
+                        is SseEvent.Error -> send(ServerSentEvent(data = event.json, event = "error"))
+                    }
                 }
+            } finally {
+                job.cancel()
             }
         }
     }

@@ -499,6 +499,7 @@ paths:
         - $ref: "#/components/parameters/ProviderName"
         - $ref: "#/components/parameters/LoadLinksDataQuery"
         - $ref: "#/components/parameters/LoadLinksIsCastingQuery"
+        - $ref: "#/components/parameters/LoadLinksRefreshQuery"
       responses:
         "200":
           description: SSE stream of extracted links, subtitles, completion, and errors.
@@ -599,6 +600,16 @@ components:
       in: query
       required: false
       description: Whether the provider should resolve casting-specific links.
+      schema:
+        type: boolean
+        default: false
+    LoadLinksRefreshQuery:
+      name: refresh
+      in: query
+      required: false
+      description: >-
+        When true, bypasses the server-side link cache and re-extracts links from the provider.
+        Useful when cached links have expired or you need fresh results.
       schema:
         type: boolean
         default: false
