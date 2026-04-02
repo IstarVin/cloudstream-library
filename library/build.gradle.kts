@@ -1,6 +1,8 @@
 plugins {
     kotlin("jvm")
     alias(libs.plugins.kotlin.plugin.serialization)
+
+    id("maven-publish")
 }
 
 dependencies {
@@ -22,4 +24,21 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
+}
+
+group = "com.istarvin.cloudstream"
+version = "0.1.0"
+
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            from(components["java"])
+
+            pom {
+                name.set("Cloudstream Plugin Manager Library")
+                description.set("Library for managing Cloudstream plugins")
+                url.set("https://github.com/IstarVin/cloudstream-library")
+            }
+        }
+    }
 }
